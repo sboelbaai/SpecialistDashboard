@@ -16,15 +16,11 @@ obj/
 # Logs
 *.log
 
-# EF Migrations cache
-*.vscode/
-
-# Environment files
-appsettings.Development.json
+# Local override settings (safe to ignore)
 appsettings.*.local.json
 
 # Publish output
 publish/
 
-# Docker (optional)
+# Docker override file (optional, local only)
 docker-compose.override.yml
