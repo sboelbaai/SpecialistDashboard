@@ -1,0 +1,37 @@
+version: "3.9"
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: dzh-sql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Root1234!"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserverdata:/var/opt/mssql
+    restart: unless-stopped
+
+  revalidesk-api:
+    container_name: dzh-api
+    build:
+      context: .
+      dockerfile: Dockerfile.dev      
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ASPNETCORE_URLS: "http://+:5231"
+      ConnectionStrings__AppDb: "Server=sqlserver,1433;Database=DZH;User Id=sa;Password=Root1234!;TrustServerCertificate=True;"
+    ports:
+      - "5231:5231"
+    volumes:
+      - .:/app                          
+      - /app/bin                        
+      - /app/obj
+    depends_on:
+      - sqlserver
+    command: ["dotnet", "watch", "run", "--urls", "http://0.0.0.0:5231"]
+    restart: unless-stopped
+
+volumes:
+  sqlserverdata:
