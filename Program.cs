@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using backend.Data;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -5,10 +7,14 @@ var builder = WebApplication.CreateBuilder(args);
 // Add controllers
 builder.Services.AddControllers();
 
+// Add EF Core + SQL Server
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("AppDb")));
+
 // Built-in OpenAPI document
 builder.Services.AddOpenApi();
 
-// Add Swagger UI support (Swashbuckle)
+// Add Swagger UI support
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -21,14 +27,21 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+// Auto apply migrations on startup (recommended)
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+}
+
 app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();
 
-// This serves the OpenAPI JSON at: /openapi/v1.json
+// OpenAPI JSON: /openapi/v1.json
 app.MapOpenApi();
 
-// Enable Swagger UI at /swagger
+// Swagger UI: /swagger
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

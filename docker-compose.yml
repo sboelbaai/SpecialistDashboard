@@ -13,7 +13,7 @@ services:
       - sqlserverdata:/var/opt/mssql
     restart: unless-stopped
 
-  revalidesk-api:
+  dzh-api:
     container_name: dzh-api
     build:
       context: .
