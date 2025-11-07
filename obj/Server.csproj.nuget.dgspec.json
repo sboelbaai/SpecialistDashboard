@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\server\\Server.csproj": {}
+    "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\Server\\Server.csproj": {}
   },
   "projects": {
-    "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\server\\Server.csproj": {
+    "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\Server\\Server.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\server\\Server.csproj",
+        "projectUniqueName": "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\Server\\Server.csproj",
         "projectName": "Server",
-        "projectPath": "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\server\\Server.csproj",
+        "projectPath": "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\Server\\Server.csproj",
         "packagesPath": "C:\\Users\\Ferro\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\server\\obj\\",
+        "outputPath": "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\Server\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

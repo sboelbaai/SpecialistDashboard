@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "4Hl0RQZGEyY=",
+  "dgSpecHash": "ANqvySrMkZ4=",
   "success": true,
-  "projectFilePath": "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\server\\Server.csproj",
+  "projectFilePath": "C:\\Users\\Ferro\\Desktop\\DZH-Deployment\\Server\\Server.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\Ferro\\.nuget\\packages\\azure.core\\1.38.0\\azure.core.1.38.0.nupkg.sha512",
     "C:\\Users\\Ferro\\.nuget\\packages\\azure.identity\\1.11.4\\azure.identity.1.11.4.nupkg.sha512",
