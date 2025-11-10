@@ -13,25 +13,25 @@ services:
       - sqlserverdata:/var/opt/mssql
     restart: unless-stopped
 
-  dzh-api:
-    container_name: dzh-api
-    build:
-      context: .
-      dockerfile: Dockerfile.dev      
-    environment:
-      ASPNETCORE_ENVIRONMENT: "Development"
-      ASPNETCORE_URLS: "http://+:5231"
-      ConnectionStrings__AppDb: "Server=sqlserver,1433;Database=DZH;User Id=sa;Password=Root1234!;TrustServerCertificate=True;"
-    ports:
-      - "5231:5231"
-    volumes:
-      - .:/app                          
-      - /app/bin                        
-      - /app/obj
-    depends_on:
-      - sqlserver
-    command: ["dotnet", "watch", "run", "--urls", "http://0.0.0.0:5231"]
-    restart: unless-stopped
+  # dzh-api:
+  #   container_name: dzh-api
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.dev      
+  #   environment:
+  #     ASPNETCORE_ENVIRONMENT: "Development"
+  #     ASPNETCORE_URLS: "http://+:5231"
+  #     ConnectionStrings__AppDb: "Server=sqlserver,1433;Database=DZH;User Id=sa;Password=Root1234!;TrustServerCertificate=True;"
+  #   ports:
+  #     - "5231:5231"
+  #   volumes:
+  #     - .:/app                          
+  #     - /app/bin                        
+  #     - /app/obj
+  #   depends_on:
+  #     - sqlserver
+  #   command: ["dotnet", "watch", "run", "--urls", "http://0.0.0.0:5231"]
+  #   restart: unless-stopped
 
 volumes:
   sqlserverdata:
