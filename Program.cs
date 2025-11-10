@@ -11,7 +11,7 @@ builder.Services.AddControllers();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("AppDb")));
 
-// ✅ Add CORS (allow Vue)
+// Add CORS (allow Vue)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowVueClient", policy =>
@@ -46,7 +46,7 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
 }
 
-// ✅ Enable CORS here
+// Enable CORS here
 app.UseCors("AllowVueClient");
 
 app.UseHttpsRedirection();
