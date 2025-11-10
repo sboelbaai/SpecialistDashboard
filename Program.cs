@@ -11,14 +11,15 @@ builder.Services.AddControllers();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("AppDb")));
 
-// Add CORS (allow Vue)
+// Read origins from appsettings.json
+var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() 
+                     ?? Array.Empty<string>();
+
+// Add CORS policy
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowVueClient", policy =>
-        policy.WithOrigins(
-    "http://localhost:5173",
-    "http://localhost"
-)
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod());
 });
@@ -39,24 +40,22 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// Auto apply migrations on startup (recommended)
+// Auto apply migrations on startup
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
 }
 
-// Enable CORS here
+// Enable CORS
 app.UseCors("AllowVueClient");
 
 app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();
 
-// OpenAPI JSON: /openapi/v1.json
+// OpenAPI and Swagger
 app.MapOpenApi();
-
-// Swagger UI: /swagger
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
