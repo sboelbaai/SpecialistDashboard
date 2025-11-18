@@ -2,7 +2,11 @@ name: Discord Project V2 Notifications
 
 on:
   projects_v2_item:
-    types: [updated]
+    types:
+      - created
+      - updated
+      - added_to_project
+      - changed
 
 jobs:
   notify:
@@ -27,15 +31,18 @@ jobs:
           URL: ${{ steps.extract.outputs.url }}
           USER: ${{ steps.extract.outputs.user }}
         run: |
-          # Pick embed color based on status
-          if [ "$TO" = "In progress" ]; then COLOR=3447003;         # blue
-          elif [ "$TO" = "Ready to do" ]; then COLOR=16776960;      # yellow
-          elif [ "$TO" = "Testing" ]; then COLOR=10181046;          # purple
-          elif [ "$TO" = "Done" ]; then COLOR=3066993;              # green
-          elif [ "$TO" = "Accepted" ]; then COLOR=15844367;         # gold
-          else COLOR=8359053; fi                                    # grey
+          # Default values if null
+          if [ -z "$FROM" ]; then FROM="(new task)"; fi
+          if [ -z "$TO" ]; then TO="Backlog"; fi
 
-          # Build JSON embed
+          # Pick embed color
+          if [ "$TO" = "In progress" ]; then COLOR=3447003;
+          elif [ "$TO" = "Ready to do" ]; then COLOR=16776960;
+          elif [ "$TO" = "Testing" ]; then COLOR=10181046;
+          elif [ "$TO" = "Done" ]; then COLOR=3066993;
+          elif [ "$TO" = "Accepted" ]; then COLOR=15844367;
+          else COLOR=8359053; fi
+
           JSON=$(cat <<EOF
           {
             "embeds": [{
@@ -52,7 +59,6 @@ jobs:
           EOF
           )
 
-          # Send message to Discord
           curl -H "Content-Type: application/json" \
                -X POST \
                -d "$JSON" \
