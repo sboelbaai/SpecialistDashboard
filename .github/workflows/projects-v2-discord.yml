@@ -1,0 +1,59 @@
+name: Discord Project V2 Notifications
+
+on:
+  projects_v2_item:
+    types: [updated]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Extract values
+        id: extract
+        run: |
+          echo "title=${{ github.event.projects_v2_item.content.title }}" >> $GITHUB_OUTPUT
+          echo "status_to=${{ github.event.projects_v2_item.field_changes.status.to }}" >> $GITHUB_OUTPUT
+          echo "status_from=${{ github.event.projects_v2_item.field_changes.status.from }}" >> $GITHUB_OUTPUT
+          echo "url=${{ github.event.projects_v2_item.content.html_url }}" >> $GITHUB_OUTPUT
+          echo "user=${{ github.actor }}" >> $GITHUB_OUTPUT
+
+      - name: Send Discord Embed
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          TITLE: ${{ steps.extract.outputs.title }}
+          TO: ${{ steps.extract.outputs.status_to }}
+          FROM: ${{ steps.extract.outputs.status_from }}
+          URL: ${{ steps.extract.outputs.url }}
+          USER: ${{ steps.extract.outputs.user }}
+        run: |
+          # Pick embed color based on status
+          if [ "$TO" = "In progress" ]; then COLOR=3447003;         # blue
+          elif [ "$TO" = "Ready to do" ]; then COLOR=16776960;      # yellow
+          elif [ "$TO" = "Testing" ]; then COLOR=10181046;          # purple
+          elif [ "$TO" = "Done" ]; then COLOR=3066993;              # green
+          elif [ "$TO" = "Accepted" ]; then COLOR=15844367;         # gold
+          else COLOR=8359053; fi                                    # grey
+
+          # Build JSON embed
+          JSON=$(cat <<EOF
+          {
+            "embeds": [{
+              "title": "📌 Task Updated in Kanban Board",
+              "color": $COLOR,
+              "fields": [
+                { "name": "Task", "value": "$TITLE" },
+                { "name": "Status", "value": "**$FROM → $TO**" },
+                { "name": "Updated by", "value": "$USER" },
+                { "name": "Link", "value": "$URL" }
+              ]
+            }]
+          }
+          EOF
+          )
+
+          # Send message to Discord
+          curl -H "Content-Type: application/json" \
+               -X POST \
+               -d "$JSON" \
+               "$WEBHOOK"
