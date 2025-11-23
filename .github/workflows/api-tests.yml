@@ -1,4 +1,4 @@
-name: API Tests 
+name: API Tests (OpenAPI Contract Testing)
 
 on:
   push:
@@ -102,15 +102,13 @@ jobs:
           pip install schemathesis
 
       # ---------------------------------
-      # Run Contract Tests Directly from Swagger
+      # Run Contract Tests Directly from Swagger (FIXED)
       # ---------------------------------
       - name: Run Schemathesis Contract Tests
         run: |
           echo "Running OpenAPI contract tests against live API..."
-          # Schemathesis uses the live Swagger JSON to generate and run tests.
-          # It automatically checks status codes and response schemas against the spec.
+          # FIX: Schemathesis requires the full specification URL as the main argument.
           schemathesis run \
-            --base-url="$API_URL" \
             "$API_URL/swagger/v1/swagger.json" \
             --checks all \
             --show-errors-on-failure
