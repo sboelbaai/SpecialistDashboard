@@ -11,7 +11,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: . # Sets execution context to the repo root
+        working-directory: . # Correctly sets execution context to the repo root
 
     steps:
       # ---------------------------------
@@ -23,14 +23,13 @@ jobs:
       # ---------------------------------
       # Install .NET 9 SDK
       # ---------------------------------
-      - name: Install .NET 9 SDK (Skip Unwanted Runtime)
+      - name: Install .NET 9 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
 
       - name: Restore & Build API
         run: |
-          # Project file is directly in the CWD
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
@@ -49,12 +48,12 @@ jobs:
             --context AppDbContext
 
       # ---------------------------------
-      # Start API (FIXED: Binds to 0.0.0.0 for universal access)
+      # Start API 
       # ---------------------------------
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
-          # Binds to all interfaces, allowing external access in GitHub Actions
+          # Binds to all interfaces, allowing internal access (crucial for CI)
           ASPNETCORE_URLS: http://0.0.0.0:5000 
         run: |
           echo "Starting API..."
@@ -62,8 +61,8 @@ jobs:
           echo $! > api.pid
           sleep 5
           
-          # Use host.docker.internal for act (local runs) and a reliable IP for GitHub CI
-          KNOWN_API_URL="http://host.docker.internal:5000"
+          # Use 127.0.0.1 for the internal loopback connection on the GitHub runner
+          KNOWN_API_URL="http://127.0.0.1:5000"
           echo "API_URL=$KNOWN_API_URL" >> $GITHUB_ENV
           
           echo "API started at $KNOWN_API_URL"
@@ -101,12 +100,12 @@ jobs:
         run: npm install -g newman
 
       # ---------------------------------
-      # Run Newman Tests (LAST FAILURE POINT)
+      # Run Newman Tests
       # ---------------------------------
       - name: Run API Tests with Newman
         run: |
           echo "Running Postman Collection..."
-          # **Ensure DZH_Collection.json is in the repository root for this path to work**
+          # Fix: The collection must be present in the repository root (CWD is set to '.')
           newman run DZH_Collection.json \
             --global-var "BaseURL=$API_URL" \
             --reporters cli
