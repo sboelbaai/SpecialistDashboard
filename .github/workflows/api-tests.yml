@@ -102,18 +102,16 @@ jobs:
           pip install schemathesis
 
       # ---------------------------------
-      # Run Contract Tests Directly from Swagger
+      # Run Contract Tests Directly from Swagger (FIXED)
       # ---------------------------------
       - name: Run Schemathesis Contract Tests
         run: |
           echo "Running OpenAPI contract tests against live API..."
-          # FIX: Pass the Accept header to force the server to return application/json
-          # NEW: Added --verbosity debug to force Schemathesis to print the tested operation path
+          # Fix: Removed unsupported --verbosity flag
           schemathesis run \
             "$API_URL/openapi/v1.json" \
             --checks all \
-            --header "Accept: application/json" \
-            --verbosity debug
+            --header "Accept: application/json"
 
       # ---------------------------------
       # Stop API
