@@ -77,7 +77,7 @@ jobs:
         run: |
           echo "Waiting for API..."
           for i in {1..60}; do
-            # FIX 1: Check for the NEW OpenAPI JSON endpoint
+            # Check for the NEW OpenAPI JSON endpoint
             if curl -s "$API_URL/openapi/v1.json" >/dev/null; then
               echo "API READY! Startup time: ${i} seconds"
               exit 0
@@ -107,10 +107,13 @@ jobs:
       - name: Run Schemathesis Contract Tests
         run: |
           echo "Running OpenAPI contract tests against live API..."
-          # FIX 2: Pass the new OpenAPI URL to Schemathesis
+          # FIX: Pass the Accept header to force the server to return application/json
+          # NEW: Added --verbosity debug to force Schemathesis to print the tested operation path
           schemathesis run \
             "$API_URL/openapi/v1.json" \
-            --checks all
+            --checks all \
+            --header "Accept: application/json" \
+            --verbosity debug
 
       # ---------------------------------
       # Stop API
