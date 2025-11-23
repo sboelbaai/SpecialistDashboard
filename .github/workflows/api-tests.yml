@@ -1,4 +1,4 @@
-name: API Tests (Postman + Newman)
+name: API Tests 
 
 on:
   push:
@@ -35,6 +35,7 @@ jobs:
 
       # ---------------------------------
       # EF migrations (SQLite)
+      # Sets up the in-memory database using the 'Test' environment configuration
       # ---------------------------------
       - name: Apply EF migrations
         env:
@@ -49,11 +50,12 @@ jobs:
 
       # ---------------------------------
       # Start API 
+      # Starts the API process in the background, listening on a fixed CI port.
       # ---------------------------------
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
-          # Binds to all interfaces, allowing internal access (crucial for CI)
+          # Binds to all interfaces (0.0.0.0) for reliable internal access
           ASPNETCORE_URLS: http://0.0.0.0:5000 
         run: |
           echo "Starting API..."
@@ -69,46 +71,49 @@ jobs:
           tail -n 20 api.log || true
 
       # ---------------------------------
-      # Wait for API (Health Check)
+      # Wait for API (Health Check - Optimized Output)
       # ---------------------------------
       - name: Wait for API
         run: |
           echo "Waiting for API..."
           for i in {1..60}; do
+            # Check for the Swagger JSON endpoint to ensure API is ready
             if curl -s "$API_URL/swagger/v1/swagger.json" >/dev/null; then
-              echo "API READY!"
+              echo "API READY! Startup time: ${i} seconds"
               exit 0
             fi
-            echo "API not ready ($i/60)..."
+            # Optimized counter output:
+            echo -ne "API not ready ($i/60)...\r" 
             sleep 1
           done
-          echo "API timeout!"
+          echo "API timeout! Exiting."
           exit 1
           
       # ---------------------------------
-      # Install Node.js (for Newman)
+      # Install Python & Schemathesis
       # ---------------------------------
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
-          node-version: '20'
+          python-version: '3.x'
 
-      # ---------------------------------
-      # Install Newman
-      # ---------------------------------
-      - name: Install Newman
-        run: npm install -g newman
-
-      # ---------------------------------
-      # Run Newman Tests
-      # ---------------------------------
-      - name: Run API Tests with Newman
+      - name: Install Schemathesis CLI
         run: |
-          echo "Running Postman Collection..."
-          # Fix: The collection must be present in the repository root (CWD is set to '.')
-          newman run DZH_Collection.json \
-            --global-var "BaseURL=$API_URL" \
-            --reporters cli
+          pip install schemathesis
+
+      # ---------------------------------
+      # Run Contract Tests Directly from Swagger
+      # ---------------------------------
+      - name: Run Schemathesis Contract Tests
+        run: |
+          echo "Running OpenAPI contract tests against live API..."
+          # Schemathesis uses the live Swagger JSON to generate and run tests.
+          # It automatically checks status codes and response schemas against the spec.
+          schemathesis run \
+            --base-url="$API_URL" \
+            "$API_URL/swagger/v1/swagger.json" \
+            --checks all \
+            --show-errors-on-failure
 
       # ---------------------------------
       # Stop API
@@ -117,5 +122,6 @@ jobs:
         if: always()
         run: |
           echo "--- API LOG END ---"
+          # Kill the background process using the saved PID
           tail -n 200 api.log || true
           kill $(cat api.pid) || true
