@@ -77,8 +77,8 @@ jobs:
         run: |
           echo "Waiting for API..."
           for i in {1..60}; do
-            # Check for the Swagger JSON endpoint to ensure API is ready
-            if curl -s "$API_URL/swagger/v1/swagger.json" >/dev/null; then
+            # FIX 1: Check for the NEW OpenAPI JSON endpoint
+            if curl -s "$API_URL/openapi/v1.json" >/dev/null; then
               echo "API READY! Startup time: ${i} seconds"
               exit 0
             fi
@@ -107,9 +107,9 @@ jobs:
       - name: Run Schemathesis Contract Tests
         run: |
           echo "Running OpenAPI contract tests against live API..."
-          # FIX: Passes the full Swagger URL as the main argument
+          # FIX 2: Pass the new OpenAPI URL to Schemathesis
           schemathesis run \
-            "$API_URL/swagger/v1/swagger.json" \
+            "$API_URL/openapi/v1.json" \
             --checks all
 
       # ---------------------------------
