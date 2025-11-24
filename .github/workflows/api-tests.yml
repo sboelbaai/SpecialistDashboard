@@ -159,6 +159,8 @@ jobs:
       # ---------------------------------
       # Export Test Results to Excel (with controller comments)
       # ---------------------------------
+       # Export Test Results to Excel (with controller comments)
+      # ---------------------------------
       - name: Export Test Results to Excel
         run: |
           python3 << 'EOF'
@@ -169,6 +171,7 @@ jobs:
           from pathlib import Path
           from openpyxl import load_workbook
           from openpyxl.styles import PatternFill
+          from openpyxl.utils import get_column_letter
 
           report_file = 'schemathesis-report.xml'
           excel_file = 'api-test-report.xlsx'
@@ -199,8 +202,7 @@ jobs:
                   description = desc_match.group(1).strip() if desc_match else ""
                   expected = expected_match.group(1).strip() if expected_match else ""
                   blocks.append({'description': description, 'expected': expected, 'test_file': str(cs_file)})
-              # Remove 'Controller' suffix to match endpoints like /WeatherForecast
-              comment_data[cs_file.stem.replace('Controller','')] = blocks
+              comment_data[cs_file.stem] = blocks
 
           # Merge results
           rows = []
@@ -241,8 +243,21 @@ jobs:
                   status_cell.fill = green_fill
               elif status_cell.value == "Failed":
                   status_cell.fill = red_fill
+
+          # Auto-adjust column widths
+          for col in ws.columns:
+              max_length = 0
+              col_letter = get_column_letter(col[0].column)
+              for cell in col:
+                  try:
+                      if cell.value:
+                          max_length = max(max_length, len(str(cell.value)))
+                  except:
+                      pass
+              ws.column_dimensions[col_letter].width = max_length + 2  # padding
+
           wb.save(excel_file)
-          print(f"Excel report generated with color formatting: {excel_file}")
+          print(f"Excel report generated with color formatting and auto-width: {excel_file}")
           EOF
 
       # ---------------------------------
