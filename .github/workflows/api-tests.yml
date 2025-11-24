@@ -102,7 +102,6 @@ jobs:
         id: schemathesis_test
         run: |
           echo "Running OpenAPI contract tests against live API..."
-          # FIX: Use the dedicated flag --report-junit-path to specify the output file
           schemathesis run \
             "$API_URL/openapi/v1.json" \
             --checks all \
@@ -143,11 +142,16 @@ jobs:
                   failed.append(name)
 
           passed_short = passed[:15]
-          passed_msg = "\\n".join(passed_short)
+          # MODIFIED: Wrap endpoint (p) in backticks for larger, monospace font
+          passed_msg = "\\n".join([f"**✅ `{p}`**" for p in passed_short])
           if len(passed) > 15:
               passed_msg += f"\\n... and {len(passed) - 15} more"
+          elif not passed_msg:
+              passed_msg = "None"
 
-          failed_msg = "\\n".join(failed) if failed else "None 🎉"
+          failed_msg = "\\n".join([f"**❌ `{f}`**" for f in failed]) # MODIFIED: Wrap endpoint (f) in backticks
+          if not failed_msg:
+              failed_msg = "None 🎉"
 
           print(f"::set-output name=passed::{passed_msg}")
           print(f"::set-output name=failed::{failed_msg}")
@@ -160,34 +164,28 @@ jobs:
         uses: sarisia/actions-status-discord@v1
         if: always()
         with:
-          # IMPORTANT: Requires the DISCORD_WEBHOOK secret to be configured in GitHub Settings
           webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          # Check the status of the entire job (will be 'failure' if tests failed)
-          status: ${{ job.status }} 
+          status: ${{ job.status }}
           title: "DZH API Contract Tests (${{ github.ref_name }})"
           description: |
-            Test run completed for commit ${{ github.sha }}.
+            Test run completed for commit **${{ github.sha }}**.
 
-            **Passed endpoints (sample):**
+            **PASSED Endpoints:**
             ${{ steps.parse_report.outputs.passed }}
 
-            **Failed endpoints:**
+            **FAILED Endpoints:**
             ${{ steps.parse_report.outputs.failed }}
 
             [View Run Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          # Change image based on job status
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
-          # Fix for previous error: Acknowledge no webhook if secret is missing, allowing job to proceed
-          ack_no_webhook: true 
-
+          ack_no_webhook: true
+            
       # ---------------------------------
       # Stop API and Cleanup
       # ---------------------------------
       - name: Stop API
-        # Always run this step to kill the background process
         if: always()
         run: |
           echo "--- API LOG END ---"
-          # Kill the background process using the saved PID
           tail -n 200 api.log || true
           kill $(cat api.pid) || true
