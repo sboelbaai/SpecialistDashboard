@@ -1,13 +1,22 @@
 using Microsoft.EntityFrameworkCore;
 using backend.Data;
 using Microsoft.OpenApi.Models;
-using Microsoft.Data.Sqlite; // New namespace for SqliteConnection
-using System.Data.Common; // New namespace for DbConnection
+using Microsoft.Data.Sqlite; 
+using System.Data.Common; 
+
+
+// The following usings are sufficient for the JSON configuration logic:
+using System.Text.Json.Serialization.Metadata; 
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add controllers
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.TypeInfoResolver = JsonTypeInfoResolver.Combine(
+            new DefaultJsonTypeInfoResolver());
+    });
 
 // ----------------------------------------------------
 // CONDITIONAL DATABASE SETUP
@@ -16,9 +25,6 @@ if (builder.Environment.IsEnvironment("Test"))
 {
     Console.WriteLine("--- Using SQLite In-Memory Database for Testing ---");
     
-    // Create and open an in-memory SQLite connection.
-    // The connection must be kept open for the database to persist.
-    // We register the connection as a singleton.
     DbConnection connection = new SqliteConnection("Filename=:memory:");
     connection.Open();
 
@@ -34,8 +40,6 @@ else
     builder.Services.AddDbContext<AppDbContext>(options =>
         options.UseSqlServer(builder.Configuration.GetConnectionString("AppDb")));
 }
-// ----------------------------------------------------
-// END DATABASE SETUP
 // ----------------------------------------------------
 
 // Read origins from appsettings.json
@@ -95,7 +99,6 @@ if (app.Environment.IsDevelopment())
 }
 
 // Ensure the connection is disposed when the application shuts down
-// This is necessary to properly clean up the in-memory SQLite database
 app.Lifetime.ApplicationStopped.Register(() =>
 {
     var connection = app.Services.GetService<DbConnection>();
