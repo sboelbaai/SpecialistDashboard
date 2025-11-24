@@ -7,15 +7,17 @@ on:
 
 jobs:
   test-api:
+    # Use a standard Ubuntu runner provided by GitHub Actions
     runs-on: ubuntu-latest
 
     defaults:
       run:
-        working-directory: . # Correctly sets execution context to the repo root
+        # Set the working directory to the root of the checked-out repository
+        working-directory: .
 
     steps:
       # ---------------------------------
-      # Checkout
+      # Checkout Source Code
       # ---------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,18 +32,20 @@ jobs:
 
       - name: Restore & Build API
         run: |
+          # Restore dependencies and build the project in Release configuration
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
       # ---------------------------------
-      # EF migrations (SQLite)
-      # Sets up the in-memory database using the 'Test' environment configuration
+      # EF Migrations (SQLite In-Memory Test Database)
       # ---------------------------------
       - name: Apply EF migrations
         env:
+          # This variable triggers the SQLite setup logic in Program.cs
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           dotnet tool restore
+          # Update the database schema using migrations
           dotnet ef database update \
             --project Server.csproj \
             --configuration Release \
@@ -49,21 +53,21 @@ jobs:
             --context AppDbContext
 
       # ---------------------------------
-      # Start API
-      # Starts the API process in the background, listening on a fixed CI port.
+      # Start API in Background
       # ---------------------------------
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
-          # Binds to all interfaces (0.0.0.0) for reliable internal access
+          # Binds to 0.0.0.0 to ensure the API is reachable by the local runner (CI environment)
           ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
           echo "Starting API..."
+          # Start the application in the background (&) and save its PID
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 5
 
-          # Use 127.0.0.1 for the internal loopback connection on the GitHub runner
+          # Set the accessible URL for the other steps
           KNOWN_API_URL="http://127.0.0.1:5000"
           echo "API_URL=$KNOWN_API_URL" >> $GITHUB_ENV
 
@@ -71,18 +75,18 @@ jobs:
           tail -n 20 api.log || true
 
       # ---------------------------------
-      # Wait for API (Health Check - Optimized Output)
+      # Wait for API Health Check
       # ---------------------------------
       - name: Wait for API
         run: |
           echo "Waiting for API..."
           for i in {1..60}; do
-            # Check for the NEW OpenAPI JSON endpoint
+            # Check the OpenAPI JSON endpoint (specific to modern .NET/OpenAPI)
             if curl -s "$API_URL/openapi/v1.json" >/dev/null; then
               echo "API READY! Startup time: ${i} seconds"
               exit 0
             fi
-            # Optimized counter output:
+            # Optimized counter output for cleaner logs
             echo -ne "API not ready ($i/60)...\r" 
             sleep 1
           done
@@ -90,7 +94,7 @@ jobs:
           exit 1
 
       # ---------------------------------
-      # Install Python & Schemathesis
+      # Install Schemathesis (OpenAPI Testing Tool)
       # ---------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -99,6 +103,7 @@ jobs:
 
       - name: Install Schemathesis CLI and Reporter
         run: |
+          # Install Schemathesis for contract testing and pytest-html for JUnit report generation
           pip install schemathesis pytest-html
 
       # ---------------------------------
@@ -108,13 +113,16 @@ jobs:
         id: schemathesis_test
         run: |
           echo "Running OpenAPI contract tests against live API..."
-          # Run tests and output result in JUnit XML format for use with Discord/reporting tools
-          # The || true prevents the job from failing immediately, allowing the Stop API and notification steps to run.
+          # Run tests against the live specification URL
+          # --header "Accept: application/json" is CRITICAL to enable Schema Validation (fixes text/json issue)
+          # --format junit -o ... generates the report for the Discord notification
+          # || true ensures the step doesn't immediately fail the job if tests fail, allowing cleanup/notification
           schemathesis run \
             "$API_URL/openapi/v1.json" \
             --checks all \
             --header "Accept: application/json" \
-            --report junit -o schemathesis-report.xml \
+            --format junit \
+            --output-file schemathesis-report.xml \
             || true
 
       # ---------------------------------
@@ -122,21 +130,23 @@ jobs:
       # ---------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
+        # Always run this step, even if the test step failed
         if: always()
         with:
-          # Use the provided webhook URL via a GitHub Secret
+          # IMPORTANT: Requires the DISCORD_WEBHOOK secret to be configured in GitHub Settings
           webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          # Check the status of the job
+          # Check the status of the entire job (will be 'failure' if tests failed)
           status: ${{ job.status }}
           title: "DZH API Contract Tests (${{ github.ref_name }})"
           description: "Test run completed for commit ${{ github.sha }}.\n\n[View Run Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
-          # Visual indicator based on job status
+          # Change image based on job status
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
 
       # ---------------------------------
-      # Stop API
+      # Stop API and Cleanup
       # ---------------------------------
       - name: Stop API
+        # Always run this step to kill the background process
         if: always()
         run: |
           echo "--- API LOG END ---"
