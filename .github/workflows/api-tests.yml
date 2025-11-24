@@ -98,19 +98,19 @@ jobs:
       # Run Schemathesis Contract Tests
       # CORRECTED VERSION
       # ---------------------------------
-      - name: Run Schemathesis Contract Tests
-        id: schemathesis_test
+      - name: Run Schemathesis API tests
         run: |
-          echo "Running OpenAPI contract tests..."
-          schemathesis run \
-            "$API_URL/openapi/v1.json" \
-            --checks all \
-            --header "Accept: application/json" \
-            --report junit:schemathesis-report.xml \
-            || true
+         echo "Running OpenAPI contract tests..."
+         schemathesis run \
+         "$API_URL/openapi/v1.json" \
+         --checks all \
+         --header "Accept: application/json" \
+         --junit-xml=schemathesis-report.xml \
+         || true
 
-          echo "Schemathesis exit code ignored (tests handled later)."
-          ls -lah || true
+         echo "Schemathesis exit code ignored (tests handled later)."
+         ls -lah
+
 
       # ---------------------------------
       # Parse XML Report
