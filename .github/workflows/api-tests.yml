@@ -1,4 +1,4 @@
-name: API Tests (OpenAPI Contract Testing)
+name: API Tests (Schemathesis)
 
 on:
   push:
@@ -186,19 +186,20 @@ jobs:
               status = "Passed" if testcase.find('failure') is None and testcase.find('error') is None else "Failed"
               test_results[name] = {'status': status}
 
-          # Parse controller comments
+          # Parse controller comments inside methods
           comment_pattern = re.compile(r"// === REPORT COMMENT START ===(.*?)// === REPORT COMMENT END ===", re.DOTALL)
           comment_data = {}
           for cs_file in Path('Controllers').rglob('*.cs'):
               content = cs_file.read_text()
-              for match in comment_pattern.finditer(content):
-                  block = match.group(1)
+              matches = comment_pattern.findall(content)
+              blocks = []
+              for block in matches:
                   desc_match = re.search(r"DESCRIPTION:\s*(.*)", block)
                   expected_match = re.search(r"EXPECTED_OUTCOME:\s*(.*)", block)
-                  key = cs_file.stem
                   description = desc_match.group(1).strip() if desc_match else ""
                   expected = expected_match.group(1).strip() if expected_match else ""
-                  comment_data[key] = {'description': description, 'expected': expected, 'test_file': str(cs_file)}
+                  blocks.append({'description': description, 'expected': expected, 'test_file': str(cs_file)})
+              comment_data[cs_file.stem] = blocks
 
           # Merge results
           rows = []
@@ -208,9 +209,15 @@ jobs:
                   if k.lower() in endpoint.lower():
                       key = k
                       break
-              description = comment_data[key]['description'] if key else ""
-              expected = comment_data[key]['expected'] if key else ""
-              test_file = comment_data[key]['test_file'] if key else ""
+              if key and comment_data[key]:
+                  block = comment_data[key][0]
+                  description = block['description']
+                  expected = block['expected']
+                  test_file = block['test_file']
+              else:
+                  description = ""
+                  expected = ""
+                  test_file = ""
               rows.append({
                   "Endpoint": endpoint,
                   "Description": description,
@@ -246,7 +253,6 @@ jobs:
           curl -F "file=@api-test-report.xlsx" \
                -F "payload_json={\"content\": \"📊 API Test Report for commit $GITHUB_SHA\"}" \
                ${{ secrets.DISCORD_REPORT_WEBHOOK }}
-
 
       # ---------------------------------
       # Send Discord Notification
