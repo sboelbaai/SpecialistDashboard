@@ -14,13 +14,13 @@ jobs:
         working-directory: .
 
     steps:
-      # ---------------------------------
+   
       # Checkout Source Code
       # ---------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # ---------------------------------
+
       # Install .NET 9 SDK
       # ---------------------------------
       - name: Install .NET 9 SDK
@@ -33,7 +33,7 @@ jobs:
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
-      # ---------------------------------
+  
       # EF Migrations (SQLite In-Memory Test Database)
       # ---------------------------------
       - name: Apply EF migrations
@@ -47,7 +47,7 @@ jobs:
             --no-build \
             --context AppDbContext
 
-      # ---------------------------------
+
       # Start API in Background
       # ---------------------------------
       - name: Start API
@@ -66,7 +66,7 @@ jobs:
           echo "API started at $API_URL"
           tail -n 20 api.log || true
 
-      # ---------------------------------
+
       # Wait for API Health Check
       # ---------------------------------
       - name: Wait for API
@@ -83,7 +83,7 @@ jobs:
           echo "API timeout! Exiting."
           exit 1
           
-      # ---------------------------------
+
       # Install Schemathesis (OpenAPI Testing Tool)
       # ---------------------------------
       - name: Setup Python
@@ -95,7 +95,7 @@ jobs:
         run: |
           pip install schemathesis pytest-html pandas openpyxl
 
-      # ---------------------------------
+  
       # Run Contract Tests Directly from Swagger
       # ---------------------------------
       - name: Run Schemathesis Contract Tests
@@ -110,7 +110,7 @@ jobs:
             --report-junit-path schemathesis-report.xml \
             || true
 
-      # ---------------------------------
+ 
       # Parse Schemathesis Report
       # ---------------------------------
       - name: Parse Schemathesis Report
@@ -156,7 +156,7 @@ jobs:
           print(f"::set-output name=failed::{failed_msg}")
           EOF
 
-      # ---------------------------------
+
       # Export Test Results to Excel (with controller comments)
       # ---------------------------------
       - name: Export Test Results to Excel
@@ -189,7 +189,7 @@ jobs:
           # Parse controller comments inside methods
           comment_pattern = re.compile(r"// === REPORT COMMENT START ===(.*?)// === REPORT COMMENT END ===", re.DOTALL)
           comment_data = {}
-          for cs_file in Path('Controllers').rglob('*.cs'):
+          for cs_file in Path('Server/Controllers').rglob('*.cs'):
               content = cs_file.read_text()
               matches = comment_pattern.findall(content)
               blocks = []
@@ -244,7 +244,7 @@ jobs:
           print(f"Excel report generated with color formatting: {excel_file}")
           EOF
 
-      # ---------------------------------
+
       # Send Excel Report to Discord
       # ---------------------------------
       - name: Send Excel Report to Discord
@@ -254,7 +254,7 @@ jobs:
                -F "payload_json={\"content\": \"📊 API Test Report for commit $GITHUB_SHA\"}" \
                ${{ secrets.DISCORD_REPORT_WEBHOOK }}
 
-      # ---------------------------------
+  
       # Send Discord Notification
       # ---------------------------------
       - name: Send Discord Notification
@@ -277,7 +277,7 @@ jobs:
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
           ack_no_webhook: true
           
-      # ---------------------------------
+    
       # Stop API and Cleanup
       # ---------------------------------
       - name: Stop API
