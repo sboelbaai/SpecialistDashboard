@@ -14,8 +14,6 @@ jobs:
         working-directory: .
 
     steps:
-      # ... (Steps 1 through Run Schemathesis API tests are correctly configured) ...
-
       # ---------------------------------
       # Checkout Source Code
       # ---------------------------------
@@ -36,7 +34,7 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ---------------------------------
-      # EF Migrations (SQLite)
+      # EF Migrations (SQLite In-Memory Test Database)
       # ---------------------------------
       - name: Apply EF migrations
         env:
@@ -64,6 +62,7 @@ jobs:
           
           API_URL="http://127.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
+          
           echo "API started at $API_URL"
           tail -n 20 api.log || true
 
@@ -83,37 +82,37 @@ jobs:
           done
           echo "API timeout! Exiting."
           exit 1
-
+          
       # ---------------------------------
-      # Install Schemathesis
+      # Install Schemathesis (OpenAPI Testing Tool)
       # ---------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.x'
 
-      - name: Install Schemathesis
+      - name: Install Schemathesis CLI and Reporter
         run: |
           pip install schemathesis pytest-html
 
       # ---------------------------------
-      # Run Schemathesis Contract Tests
+      # Run Contract Tests Directly from Swagger
       # ---------------------------------
-      - name: Run Schemathesis API tests
+      - name: Run Schemathesis Contract Tests
         id: schemathesis_test
         run: |
-          echo "Running OpenAPI contract tests..."
-          # FIX: Use the correct combination of flags for reporting: --report junit and --output-file
+          echo "Running OpenAPI contract tests against live API..."
+          # FIX: Use the dedicated flag --report-junit-path to specify the output file
           schemathesis run \
             "$API_URL/openapi/v1.json" \
             --checks all \
             --header "Accept: application/json" \
             --report junit \
-            --output-file schemathesis-report.xml \
+            --report-junit-path schemathesis-report.xml \
             || true
 
       # ---------------------------------
-      # Parse XML Report
+      # Parse Schemathesis Report
       # ---------------------------------
       - name: Parse Schemathesis Report
         id: parse_report
@@ -122,12 +121,11 @@ jobs:
           import xml.etree.ElementTree as ET
           import os
 
-          report_file = "schemathesis-report.xml"
-
+          report_file = 'schemathesis-report.xml'
+          
           if not os.path.exists(report_file):
-              print("Report missing — Schemathesis did not run.")
-              print("::set-output name=passed::N/A (no report)")
-              print("::set-output name=failed::N/A (no report)")
+              print(f"::set-output name=passed::N/A (Report missing)")
+              print(f"::set-output name=failed::Tests did not run or report failed to generate. Check previous step logs.")
               exit(0)
 
           tree = ET.parse(report_file)
@@ -136,9 +134,10 @@ jobs:
           passed = []
           failed = []
 
-          for t in root.iter("testcase"):
-              name = t.attrib.get("name", "unknown")
-              if t.find("failure") is None and t.find("error") is None:
+          for testcase in root.iter('testcase'):
+              name = testcase.attrib.get('name', 'unknown')
+              
+              if testcase.find('failure') is None and testcase.find('error') is None:
                   passed.append(name)
               else:
                   failed.append(name)
@@ -155,17 +154,19 @@ jobs:
           EOF
 
       # ---------------------------------
-      # Discord Notification (FIXED: Added suppression as backup)
+      # Send Discord Notification
       # ---------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
         with:
+          # IMPORTANT: Requires the DISCORD_WEBHOOK secret to be configured in GitHub Settings
           webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          status: ${{ job.status }}
+          # Check the status of the entire job (will be 'failure' if tests failed)
+          status: ${{ job.status }} 
           title: "DZH API Contract Tests (${{ github.ref_name }})"
           description: |
-            **Commit:** ${{ github.sha }}
+            Test run completed for commit ${{ github.sha }}.
 
             **Passed endpoints (sample):**
             ${{ steps.parse_report.outputs.passed }}
@@ -174,16 +175,19 @@ jobs:
             ${{ steps.parse_report.outputs.failed }}
 
             [View Run Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          # Change image based on job status
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
-          # FIX: Suppress webhook error if secret is still missing (ACK: Acknowledge no webhook is given)
+          # Fix for previous error: Acknowledge no webhook if secret is missing, allowing job to proceed
           ack_no_webhook: true 
 
       # ---------------------------------
-      # Cleanup API Process
+      # Stop API and Cleanup
       # ---------------------------------
       - name: Stop API
+        # Always run this step to kill the background process
         if: always()
         run: |
-          echo "--- API LOG ---"
+          echo "--- API LOG END ---"
+          # Kill the background process using the saved PID
           tail -n 200 api.log || true
           kill $(cat api.pid) || true
