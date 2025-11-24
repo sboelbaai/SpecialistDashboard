@@ -9,10 +9,6 @@ jobs:
   test-api:
     runs-on: ubuntu-latest
 
-    defaults:
-      run:
-        working-directory: .
-
     steps:
       # ---------------------------------
       # Checkout Source Code
@@ -34,7 +30,7 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ---------------------------------
-      # EF Migrations (SQLite In-Memory Test Database)
+      # EF Migrations (SQLite)
       # ---------------------------------
       - name: Apply EF migrations
         env:
@@ -53,17 +49,16 @@ jobs:
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
-          ASPNETCORE_URLS: http://0.0.0.0:5000 
+          ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
           echo "Starting API..."
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 5
-          
-          KNOWN_API_URL="http://127.0.0.1:5000"
-          echo "API_URL=$KNOWN_API_URL" >> $GITHUB_ENV
-          
-          echo "API started at $KNOWN_API_URL"
+
+          API_URL="http://127.0.0.1:5000"
+          echo "API_URL=$API_URL" >> $GITHUB_ENV
+          echo "API started at $API_URL"
           tail -n 20 api.log || true
 
       # ---------------------------------
@@ -77,42 +72,44 @@ jobs:
               echo "API READY! Startup time: ${i} seconds"
               exit 0
             fi
-            echo -ne "API not ready ($i/60)...\r" 
+            echo -ne "API not ready ($i/60)...\r"
             sleep 1
           done
           echo "API timeout! Exiting."
           exit 1
-          
+
       # ---------------------------------
-      # Install Schemathesis (OpenAPI Testing Tool)
+      # Install Schemathesis
       # ---------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.x'
 
-      - name: Install Schemathesis CLI and Reporter
+      - name: Install Schemathesis
         run: |
           pip install schemathesis pytest-html
 
       # ---------------------------------
-      # Run Contract Tests Directly from Swagger (FIXED)
+      # Run Schemathesis Contract Tests
+      # CORRECTED VERSION
       # ---------------------------------
       - name: Run Schemathesis Contract Tests
         id: schemathesis_test
         run: |
-          echo "Running OpenAPI contract tests against live API..."
-          # FIX: Use the correct flag --report instead of --format
+          echo "Running OpenAPI contract tests..."
           schemathesis run \
             "$API_URL/openapi/v1.json" \
             --checks all \
             --header "Accept: application/json" \
-            --report junit \
-            --output-file schemathesis-report.xml \
+            --report junit:schemathesis-report.xml \
             || true
 
+          echo "Schemathesis exit code ignored (tests handled later)."
+          ls -lah || true
+
       # ---------------------------------
-      # Parse Schemathesis Report
+      # Parse XML Report
       # ---------------------------------
       - name: Parse Schemathesis Report
         id: parse_report
@@ -121,12 +118,12 @@ jobs:
           import xml.etree.ElementTree as ET
           import os
 
-          report_file = 'schemathesis-report.xml'
-          
-          # CHECK: If the file does not exist, set outputs to inform about the failure
+          report_file = "schemathesis-report.xml"
+
           if not os.path.exists(report_file):
-              print(f"::set-output name=passed::N/A (Report missing)")
-              print(f"::set-output name=failed::Tests did not run or report failed to generate. Check previous step logs.")
+              print("Report missing — Schemathesis did not run.")
+              print("::set-output name=passed::N/A (no report)")
+              print("::set-output name=failed::N/A (no report)")
               exit(0)
 
           tree = ET.parse(report_file)
@@ -135,20 +132,15 @@ jobs:
           passed = []
           failed = []
 
-          # Schemathesis reports include the path/method in the 'classname' or 'name' attribute
-          for testcase in root.iter('testcase'):
-              name = testcase.attrib.get('name', 'unknown')
-              
-              # Check for failure or error elements within the testcase
-              if testcase.find('failure') is None and testcase.find('error') is None:
+          for t in root.iter("testcase"):
+              name = t.attrib.get("name", "unknown")
+              if t.find("failure") is None and t.find("error") is None:
                   passed.append(name)
               else:
                   failed.append(name)
 
-          # Option A: Short list of passed endpoints
-          # We reverse the list first to ensure the earliest tests are shown if truncation occurs
-          short_passed = passed[:15]
-          passed_msg = "\\n".join(short_passed)
+          passed_short = passed[:15]
+          passed_msg = "\\n".join(passed_short)
           if len(passed) > 15:
               passed_msg += f"\\n... and {len(passed) - 15} more"
 
@@ -159,19 +151,17 @@ jobs:
           EOF
 
       # ---------------------------------
-      # Send Discord Notification
+      # Discord Notification
       # ---------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
         with:
-          # IMPORTANT: Requires the DISCORD_WEBHOOK secret to be configured in GitHub Settings
           webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          # Check the status of the entire job (will be 'failure' if tests failed)
-          status: ${{ job.status }} 
+          status: ${{ job.status }}
           title: "DZH API Contract Tests (${{ github.ref_name }})"
           description: |
-            Test run completed for commit ${{ github.sha }}.
+            **Commit:** ${{ github.sha }}
 
             **Passed endpoints (sample):**
             ${{ steps.parse_report.outputs.passed }}
@@ -180,17 +170,14 @@ jobs:
             ${{ steps.parse_report.outputs.failed }}
 
             [View Run Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          # Change image based on job status
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
 
       # ---------------------------------
-      # Stop API and Cleanup
+      # Cleanup API Process
       # ---------------------------------
       - name: Stop API
-        # Always run this step to kill the background process
         if: always()
         run: |
-          echo "--- API LOG END ---"
-          # Kill the background process using the saved PID
+          echo "--- API LOG ---"
           tail -n 200 api.log || true
           kill $(cat api.pid) || true
