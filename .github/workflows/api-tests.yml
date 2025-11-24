@@ -90,6 +90,10 @@ jobs:
         run: |
           pip install schemathesis pytest-html
 
+      - name: Check Schemathesis Version
+        run: schemathesis --version
+
+
       # ---------------------------------
       # Run Schemathesis Contract Tests
       # CORRECTED VERSION
