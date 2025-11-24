@@ -159,8 +159,6 @@ jobs:
       # ---------------------------------
       # Export Test Results to Excel (with controller comments)
       # ---------------------------------
-       # Export Test Results to Excel (with controller comments)
-      # ---------------------------------
       - name: Export Test Results to Excel
         run: |
           python3 << 'EOF'
@@ -202,7 +200,7 @@ jobs:
                   description = desc_match.group(1).strip() if desc_match else ""
                   expected = expected_match.group(1).strip() if expected_match else ""
                   blocks.append({'description': description, 'expected': expected, 'test_file': str(cs_file)})
-              comment_data[cs_file.stem] = blocks
+              comment_data[cs_file.stem.replace('Controller','')] = blocks
 
           # Merge results
           rows = []
@@ -244,20 +242,21 @@ jobs:
               elif status_cell.value == "Failed":
                   status_cell.fill = red_fill
 
-          # Auto-adjust column widths
+          # Auto-adjust column widths with extra padding
           for col in ws.columns:
               max_length = 0
               col_letter = get_column_letter(col[0].column)
               for cell in col:
-                  try:
-                      if cell.value:
-                          max_length = max(max_length, len(str(cell.value)))
-                  except:
-                      pass
-              ws.column_dimensions[col_letter].width = max_length + 2  # padding
+                  if cell.value:
+                      max_length = max(max_length, len(str(cell.value)))
+              # Force wider columns for Description and Expected Outcome
+              if col[0].value in ['Description', 'Expected Outcome']:
+                  ws.column_dimensions[col_letter].width = max(max_length + 10, 50)
+              else:
+                  ws.column_dimensions[col_letter].width = max_length + 5
 
           wb.save(excel_file)
-          print(f"Excel report generated with color formatting and auto-width: {excel_file}")
+          print(f"Excel report generated with color formatting and wider columns: {excel_file}")
           EOF
 
       # ---------------------------------
