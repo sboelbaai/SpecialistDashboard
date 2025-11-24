@@ -9,7 +9,13 @@ jobs:
   test-api:
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: .
+
     steps:
+      # ... (Steps 1 through Run Schemathesis API tests are correctly configured) ...
+
       # ---------------------------------
       # Checkout Source Code
       # ---------------------------------
@@ -49,13 +55,13 @@ jobs:
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
-          ASPNETCORE_URLS: http://0.0.0.0:5000
+          ASPNETCORE_URLS: http://0.0.0.0:5000 
         run: |
           echo "Starting API..."
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 5
-
+          
           API_URL="http://127.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
           echo "API started at $API_URL"
@@ -72,7 +78,7 @@ jobs:
               echo "API READY! Startup time: ${i} seconds"
               exit 0
             fi
-            echo -ne "API not ready ($i/60)...\r"
+            echo -ne "API not ready ($i/60)...\r" 
             sleep 1
           done
           echo "API timeout! Exiting."
@@ -90,27 +96,21 @@ jobs:
         run: |
           pip install schemathesis pytest-html
 
-      - name: Check Schemathesis Version
-        run: schemathesis --version
-
-
       # ---------------------------------
       # Run Schemathesis Contract Tests
-      # CORRECTED VERSION
       # ---------------------------------
       - name: Run Schemathesis API tests
+        id: schemathesis_test
         run: |
-         echo "Running OpenAPI contract tests..."
-         schemathesis run \
-         "$API_URL/openapi/v1.json" \
-         --checks all \
-         --header "Accept: application/json" \
-         --junit-xml=schemathesis-report.xml \
-         || true
-
-         echo "Schemathesis exit code ignored (tests handled later)."
-         ls -lah
-
+          echo "Running OpenAPI contract tests..."
+          # FIX: Use the correct combination of flags for reporting: --report junit and --output-file
+          schemathesis run \
+            "$API_URL/openapi/v1.json" \
+            --checks all \
+            --header "Accept: application/json" \
+            --report junit \
+            --output-file schemathesis-report.xml \
+            || true
 
       # ---------------------------------
       # Parse XML Report
@@ -155,7 +155,7 @@ jobs:
           EOF
 
       # ---------------------------------
-      # Discord Notification
+      # Discord Notification (FIXED: Added suppression as backup)
       # ---------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
@@ -175,6 +175,8 @@ jobs:
 
             [View Run Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
+          # FIX: Suppress webhook error if secret is still missing (ACK: Acknowledge no webhook is given)
+          ack_no_webhook: true 
 
       # ---------------------------------
       # Cleanup API Process
