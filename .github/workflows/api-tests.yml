@@ -142,14 +142,15 @@ jobs:
                   failed.append(name)
 
           passed_short = passed[:15]
-          # MODIFIED: Wrap endpoint (p) in backticks for larger, monospace font
-          passed_msg = "\\n".join([f"**✅ `{p}`**" for p in passed_short])
+          # FIX: Removed backticks (` `) to remove black background (inline code)
+          passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short]) 
           if len(passed) > 15:
               passed_msg += f"\\n... and {len(passed) - 15} more"
           elif not passed_msg:
               passed_msg = "None"
 
-          failed_msg = "\\n".join([f"**❌ `{f}`**" for f in failed]) # MODIFIED: Wrap endpoint (f) in backticks
+          # FIX: Removed backticks (` `) to remove black background (inline code)
+          failed_msg = "\\n".join([f"**❌ {f}**" for f in failed]) 
           if not failed_msg:
               failed_msg = "None 🎉"
 
