@@ -1,22 +1,35 @@
 using Microsoft.EntityFrameworkCore;
 using backend.Data;
 using Microsoft.OpenApi.Models;
-using Microsoft.Data.Sqlite; 
-using System.Data.Common; 
-
-
-// The following usings are sufficient for the JSON configuration logic:
+using Microsoft.Data.Sqlite; // New namespace for SqliteConnection
+using System.Data.Common; // New namespace for DbConnection
 using System.Text.Json.Serialization.Metadata; 
+using Microsoft.AspNetCore.Mvc; // Needed for configuring MvcOptions
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add controllers
-builder.Services.AddControllers()
-    .AddJsonOptions(options =>
+// FIX: Enforce application/json Content-Type for all responses by cleaning up formatters
+builder.Services.AddControllers(options =>
+{
+    // Ensure that Schemathesis gets the correct MIME type (application/json)
+    // by removing the problematic text/json formatter if it exists.
+    var textJsonOutputFormatter = options.OutputFormatters
+        .OfType<Microsoft.AspNetCore.Mvc.Formatters.SystemTextJsonOutputFormatter>()
+        .FirstOrDefault();
+
+    if (textJsonOutputFormatter != null)
     {
-        options.JsonSerializerOptions.TypeInfoResolver = JsonTypeInfoResolver.Combine(
-            new DefaultJsonTypeInfoResolver());
-    });
+        textJsonOutputFormatter.SupportedMediaTypes.Clear();
+        textJsonOutputFormatter.SupportedMediaTypes.Add("application/json");
+    }
+})
+.AddJsonOptions(options =>
+{
+    // This maintains the standard System.Text.Json options configuration
+    options.JsonSerializerOptions.TypeInfoResolver = JsonTypeInfoResolver.Combine(
+        new DefaultJsonTypeInfoResolver());
+});
 
 // ----------------------------------------------------
 // CONDITIONAL DATABASE SETUP
@@ -25,6 +38,7 @@ if (builder.Environment.IsEnvironment("Test"))
 {
     Console.WriteLine("--- Using SQLite In-Memory Database for Testing ---");
     
+    // Create and open an in-memory SQLite connection.
     DbConnection connection = new SqliteConnection("Filename=:memory:");
     connection.Open();
 
@@ -40,6 +54,8 @@ else
     builder.Services.AddDbContext<AppDbContext>(options =>
         options.UseSqlServer(builder.Configuration.GetConnectionString("AppDb")));
 }
+// ----------------------------------------------------
+// END DATABASE SETUP
 // ----------------------------------------------------
 
 // Read origins from appsettings.json
@@ -99,6 +115,7 @@ if (app.Environment.IsDevelopment())
 }
 
 // Ensure the connection is disposed when the application shuts down
+// This is necessary to properly clean up the in-memory SQLite database
 app.Lifetime.ApplicationStopped.Register(() =>
 {
     var connection = app.Services.GetService<DbConnection>();
