@@ -21,6 +21,11 @@ public class WeatherForecastController : ControllerBase
     [HttpGet(Name = "GetWeatherForecast")]
     public IEnumerable<WeatherForecast> Get()
     {
+        // === REPORT COMMENT START ===
+        // DESCRIPTION: Retrieves a random list of five daily weather forecasts for display.
+        // EXPECTED_OUTCOME: Successful status code (200) and response body adhering to the WeatherForecast schema (Contract Test).
+        // TEST_FILE: Controllers/WeatherForecastController.cs
+        // === REPORT COMMENT END ===
         return Enumerable.Range(1, 5).Select(index => new WeatherForecast
         {
             Date = DateOnly.FromDateTime(DateTime.Now.AddDays(index)),

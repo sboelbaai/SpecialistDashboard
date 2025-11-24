@@ -93,7 +93,7 @@ jobs:
 
       - name: Install Schemathesis CLI and Reporter
         run: |
-          pip install schemathesis pytest-html
+          pip install schemathesis pytest-html pandas openpyxl
 
       # ---------------------------------
       # Run Contract Tests Directly from Swagger
@@ -142,14 +142,12 @@ jobs:
                   failed.append(name)
 
           passed_short = passed[:15]
-          # FIX: Removed backticks (` `) to remove black background (inline code)
           passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short]) 
           if len(passed) > 15:
               passed_msg += f"\\n... and {len(passed) - 15} more"
           elif not passed_msg:
               passed_msg = "None"
 
-          # FIX: Removed backticks (` `) to remove black background (inline code)
           failed_msg = "\\n".join([f"**❌ {f}**" for f in failed]) 
           if not failed_msg:
               failed_msg = "None 🎉"
@@ -157,6 +155,98 @@ jobs:
           print(f"::set-output name=passed::{passed_msg}")
           print(f"::set-output name=failed::{failed_msg}")
           EOF
+
+      # ---------------------------------
+      # Export Test Results to Excel (with controller comments)
+      # ---------------------------------
+      - name: Export Test Results to Excel
+        run: |
+          python3 << 'EOF'
+          import xml.etree.ElementTree as ET
+          import pandas as pd
+          import os
+          import re
+          from pathlib import Path
+          from openpyxl import load_workbook
+          from openpyxl.styles import PatternFill
+
+          report_file = 'schemathesis-report.xml'
+          excel_file = 'api-test-report.xlsx'
+
+          if not os.path.exists(report_file):
+              print(f"{report_file} not found! Skipping Excel export.")
+              exit(0)
+
+          # Parse XML results
+          tree = ET.parse(report_file)
+          root = tree.getroot()
+          test_results = {}
+          for testcase in root.iter('testcase'):
+              name = testcase.attrib.get('name', 'unknown')
+              status = "Passed" if testcase.find('failure') is None and testcase.find('error') is None else "Failed"
+              test_results[name] = {'status': status}
+
+          # Parse controller comments
+          comment_pattern = re.compile(r"// === REPORT COMMENT START ===(.*?)// === REPORT COMMENT END ===", re.DOTALL)
+          comment_data = {}
+          for cs_file in Path('Controllers').rglob('*.cs'):
+              content = cs_file.read_text()
+              for match in comment_pattern.finditer(content):
+                  block = match.group(1)
+                  desc_match = re.search(r"DESCRIPTION:\s*(.*)", block)
+                  expected_match = re.search(r"EXPECTED_OUTCOME:\s*(.*)", block)
+                  key = cs_file.stem
+                  description = desc_match.group(1).strip() if desc_match else ""
+                  expected = expected_match.group(1).strip() if expected_match else ""
+                  comment_data[key] = {'description': description, 'expected': expected, 'test_file': str(cs_file)}
+
+          # Merge results
+          rows = []
+          for endpoint, result in test_results.items():
+              key = None
+              for k in comment_data:
+                  if k.lower() in endpoint.lower():
+                      key = k
+                      break
+              description = comment_data[key]['description'] if key else ""
+              expected = comment_data[key]['expected'] if key else ""
+              test_file = comment_data[key]['test_file'] if key else ""
+              rows.append({
+                  "Endpoint": endpoint,
+                  "Description": description,
+                  "Expected Outcome": expected,
+                  "Test File": test_file,
+                  "Status": result['status']
+              })
+
+          df = pd.DataFrame(rows)
+          df.to_excel(excel_file, index=False)
+
+          # Apply conditional formatting
+          wb = load_workbook(excel_file)
+          ws = wb.active
+          green_fill = PatternFill(start_color='C6EFCE', end_color='C6EFCE', fill_type='solid')
+          red_fill = PatternFill(start_color='FFC7CE', end_color='FFC7CE', fill_type='solid')
+          for row in range(2, ws.max_row + 1):
+              status_cell = ws[f"E{row}"]
+              if status_cell.value == "Passed":
+                  status_cell.fill = green_fill
+              elif status_cell.value == "Failed":
+                  status_cell.fill = red_fill
+          wb.save(excel_file)
+          print(f"Excel report generated with color formatting: {excel_file}")
+          EOF
+
+      # ---------------------------------
+      # Send Excel Report to Discord
+      # ---------------------------------
+      - name: Send Excel Report to Discord
+        if: always()
+        run: |
+          curl -F "file=@api-test-report.xlsx" \
+               -F "payload_json={\"content\": \"📊 API Test Report for commit $GITHUB_SHA\"}" \
+               ${{ secrets.DISCORD_REPORT_WEBHOOK }}
+
 
       # ---------------------------------
       # Send Discord Notification
@@ -180,7 +270,7 @@ jobs:
             [View Run Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
           ack_no_webhook: true
-            
+          
       # ---------------------------------
       # Stop API and Cleanup
       # ---------------------------------
