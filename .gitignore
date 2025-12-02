@@ -2,25 +2,3 @@
 bin/
 obj/
 
-# User-specific files
-*.user
-*.userosscache
-*.suo
-*.sln.docstates
-
-# IDE / Editor
-.vscode/
-.idea/
-*.swp
-
-# Logs
-*.log
-
-# Local override settings (safe to ignore)
-appsettings.*.local.json
-
-# Publish output
-publish/
-
-# Docker override file (optional, local only)
-docker-compose.override.yml
