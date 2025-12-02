@@ -1,52 +1,57 @@
-# Server
+# ASP.NET Web API Backend
 
+This is the backend API for the application, built with ASP.NET Core 9.0.
 
-This folder contains the ASP.NET Core Web API used by the DZH deployment.
+## 📋 Prerequisites
 
-## Prerequisites
-- .NET SDK 9.0+ (adjust to your project target)
-- (Optional) dotnet-ef if you run EF Core migrations locally:
-  dotnet tool install --global dotnet-ef
+Before running the application, ensure you have the following installed:
 
-## Quick: run locally (development)
-Open CMD in this folder:
+* **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)** (Required)
+* **[Docker Desktop](https://www.docker.com/products/docker-desktop)** (For running the database)
 
-Restore, build and run:
-```cmd
-dotnet restore
-dotnet build
-dotnet run
-```
+## 🚀 Getting Started
 
-Swagger (if enabled) is usually at:
-http://localhost:5000/swagger
+Follow these steps to get the application running locally.
 
-## Configuration
-The app reads configuration from:
-- appsettings.json
-- appsettings.{Environment}.json
-- environment variables (higher priority)
+### Step 1: Start the Database
 
-Common environment variables / appsettings keys:
-- ASPNETCORE_ENVIRONMENT=Development|Staging|Production
-- ConnectionStrings__DefaultConnection = "Server=...;Database=...;User Id=...;Password=...;"
-- Logging__LogLevel__Default = "Information"
-- AllowedHosts = "*"
+The application requires a SQL Server database. Use the included Docker Compose file to start it.
 
+1.  Open your terminal in the root directory.
+2.  Run the following command:
+    ```bash
+    docker-compose up -d
+    ```
 
-## Docker / Docker Compose
+**⚠️ Important: Database Credentials**
+The `appsettings.json` and Docker container are configured to use the following credentials. If you are setting up the database manually, please ensure these match:
 
-```cmd
-docker compose up --build -d 
-```
+| Setting | Value |
+| :--- | :--- |
+| **Server** | `localhost,1433` |
+| **Database** | `DZH` |
+| **User ID** | `sa` |
+| **Password** | `Root1234!` |
 
-## Health, logging and endpoints
-- Health check endpoint: /health (if implemented)
-- Metrics / readiness endpoints depend on project configuration
-- Check logs:
-```powershell
-docker compose logs -f server
-# or for local run:
-dotnet run
-```
+### Step 2: Run the API
+
+Once the database container is running, you can start the Web API.
+
+1.  Restore the dependencies:
+    ```bash
+    dotnet restore
+    ```
+
+2.  Run the application:
+    ```bash
+    dotnet run
+    ```
+
+The API will automatically apply migrations to create the `DZH` database on startup.
+
+## 📚 API Documentation
+
+Once the application is running, you can view the Swagger UI to test the endpoints:
+
+* **Swagger UI:** `https://localhost:<YOUR_PORT>/swagger`
 
