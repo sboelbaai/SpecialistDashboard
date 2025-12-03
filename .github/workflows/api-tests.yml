@@ -16,10 +16,13 @@ jobs:
     steps:
    
       # Checkout Source Code
+    
       - name: Checkout repository
         uses: actions/checkout@v4
 
+ 
       # Install .NET 9 SDK
+
       - name: Install .NET 9 SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -30,29 +33,15 @@ jobs:
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
-      # -----------------------------------------------------------------
-      # CRITICAL FIX: Create the SQLite DB File before starting the API
-      # -----------------------------------------------------------------
-      - name: Apply EF migrations
-        env:
-          ASPNETCORE_ENVIRONMENT: Test
-        run: |
-          dotnet tool restore
-          dotnet ef database update \
-            --project Server.csproj \
-            --configuration Release \
-            --no-build \
-            --context AppDbContext
-
+    
       # Start API in Background
+
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
-          # Use 0.0.0.0 to bind to all interfaces in the container
           ASPNETCORE_URLS: http://0.0.0.0:5000 
         run: |
           echo "Starting API..."
-          # The API will now find the 'test.db' file created in the previous step
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 5
@@ -65,6 +54,7 @@ jobs:
 
 
       # Wait for API Health Check
+
       - name: Wait for API
         run: |
           echo "Waiting for API..."
@@ -81,6 +71,7 @@ jobs:
 
 
       # Install Schemathesis
+  
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -92,6 +83,7 @@ jobs:
 
  
       # Run Contract Tests Directly from Swagger
+  
       - name: Run Schemathesis Contract Tests
         id: schemathesis_test
         run: |
@@ -106,6 +98,7 @@ jobs:
 
  
       # Parse Schemathesis Report
+   
       - name: Parse Schemathesis Report
         id: parse_report
         run: |
@@ -151,6 +144,7 @@ jobs:
 
 
       # Export Test Results to Excel (with controller comments)
+      
       - name: Export Test Results to Excel
         run: |
           python3 << 'EOF'
@@ -253,6 +247,7 @@ jobs:
 
  
       # Send Excel Report to Discord
+  
       - name: Send Excel Report to Discord
         if: always()
         run: |
@@ -260,8 +255,9 @@ jobs:
                -F "payload_json={\"content\": \"📊 API Test Report for commit $GITHUB_SHA\"}" \
                ${{ secrets.DISCORD_REPORT_WEBHOOK }}
 
-      
+     
       # Send Discord Notification
+
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
@@ -284,6 +280,7 @@ jobs:
 
 
       # Stop API and Cleanup
+
       - name: Stop API
         if: always()
         run: |

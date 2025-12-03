@@ -35,7 +35,6 @@ if (builder.Environment.IsEnvironment("Test"))
 {
     Console.WriteLine("--- Using SQLite File Database for Testing ---");
     
-    // We use a file so the CLI can migrate it before the App starts
     var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
     var connectionString = $"Data Source={sqlitePath}";
 
@@ -116,7 +115,6 @@ if (app.Environment.IsDevelopment())
 // ----------------------------------------------------
 app.Lifetime.ApplicationStopped.Register(() =>
 {
-    // Clean up the test file after run is complete
     if (app.Environment.IsEnvironment("Test"))
     {
         var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
