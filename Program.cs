@@ -33,9 +33,12 @@ builder.Services.AddControllers(options =>
 // ----------------------------------------------------
 if (builder.Environment.IsEnvironment("Test"))
 {
-    Console.WriteLine("--- Using SQLite Test Database ---");
+    Console.WriteLine("--- Using SQLite File Database for Testing ---");
+    
+    // We use a file so the CLI can migrate it before the App starts
     var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
     var connectionString = $"Data Source={sqlitePath}";
+
     builder.Services.AddDbContext<AppDbContext>(options =>
         options.UseSqlite(connectionString));
 }
@@ -83,20 +86,6 @@ builder.Services.AddSwaggerGen(c =>
 var app = builder.Build();
 
 // ----------------------------------------------------
-// INITIALIZE TEST DB (WITHOUT MIGRATIONS)
-// ----------------------------------------------------
-if (app.Environment.IsEnvironment("Test"))
-{
-    using (var scope = app.Services.CreateScope())
-    {
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Console.WriteLine("Creating SQLite test database...");
-        db.Database.EnsureCreated();
-        Console.WriteLine("SQLite test database created.");
-    }
-}
-
-// ----------------------------------------------------
 // PIPELINE
 // ----------------------------------------------------
 app.UseCors("AllowVueClient");
@@ -127,13 +116,18 @@ if (app.Environment.IsDevelopment())
 // ----------------------------------------------------
 app.Lifetime.ApplicationStopped.Register(() =>
 {
+    // Clean up the test file after run is complete
     if (app.Environment.IsEnvironment("Test"))
     {
         var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
         if (File.Exists(sqlitePath))
         {
-            File.Delete(sqlitePath);
-            Console.WriteLine($"Deleted SQLite test DB: {sqlitePath}");
+            try 
+            {
+                File.Delete(sqlitePath); 
+                Console.WriteLine("Test database file cleaned up.");
+            }
+            catch { /* Ignore cleanup errors */ }
         }
     }
 });
