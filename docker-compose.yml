@@ -1,14 +1,14 @@
 version: "3.9"
 
 services:
-  sqlserver:
+  sqlserver_dev:
     image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: dzh-database
+    container_name: dzh-sql-dev
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: "Root1234!"
     ports:
-      - "1433:1433"
+      - "1432:1433"
     volumes:
       - sqlserverdata:/var/opt/mssql
     restart: unless-stopped
@@ -21,7 +21,7 @@ services:
   #   environment:
   #     ASPNETCORE_ENVIRONMENT: "Development"
   #     ASPNETCORE_URLS: "http://+:5231"
-  #     ConnectionStrings__AppDb: "Server=sqlserver,1433;Database=DZH;User Id=sa;Password=Root1234!;TrustServerCertificate=True;"
+  #     ConnectionStrings__AppDb: "Server=sqlserver_dev,1432;Database=DZH;User Id=sa;Password=Root1234!;TrustServerCertificate=True;"
   #   ports:
   #     - "5231:5231"
   #   volumes:
@@ -29,7 +29,7 @@ services:
   #     - /app/bin                        
   #     - /app/obj
   #   depends_on:
-  #     - sqlserver
+  #     - sqlserver_dev
   #   command: ["dotnet", "watch", "run", "--urls", "http://0.0.0.0:5231"]
   #   restart: unless-stopped
 

@@ -1,19 +1,17 @@
 using Microsoft.EntityFrameworkCore;
 using backend.Data;
 using Microsoft.OpenApi.Models;
-using Microsoft.Data.Sqlite; // New namespace for SqliteConnection
-using System.Data.Common; // New namespace for DbConnection
-using System.Text.Json.Serialization.Metadata; 
-using Microsoft.AspNetCore.Mvc; // Needed for configuring MvcOptions
+using Microsoft.Data.Sqlite;
+using System.Data.Common;
+using System.Text.Json.Serialization.Metadata;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add controllers
-// FIX: Enforce application/json Content-Type for all responses by cleaning up formatters
+// ----------------------------------------------------
+// CONTROLLERS + JSON
+// ----------------------------------------------------
 builder.Services.AddControllers(options =>
 {
-    // Ensure that Schemathesis gets the correct MIME type (application/json)
-    // by removing the problematic text/json formatter if it exists.
     var textJsonOutputFormatter = options.OutputFormatters
         .OfType<Microsoft.AspNetCore.Mvc.Formatters.SystemTextJsonOutputFormatter>()
         .FirstOrDefault();
@@ -26,43 +24,44 @@ builder.Services.AddControllers(options =>
 })
 .AddJsonOptions(options =>
 {
-    // This maintains the standard System.Text.Json options configuration
-    options.JsonSerializerOptions.TypeInfoResolver = JsonTypeInfoResolver.Combine(
-        new DefaultJsonTypeInfoResolver());
+    options.JsonSerializerOptions.TypeInfoResolver =
+        JsonTypeInfoResolver.Combine(new DefaultJsonTypeInfoResolver());
 });
 
 // ----------------------------------------------------
-// CONDITIONAL DATABASE SETUP
+// DATABASE SETUP
 // ----------------------------------------------------
 if (builder.Environment.IsEnvironment("Test"))
 {
     Console.WriteLine("--- Using SQLite In-Memory Database for Testing ---");
-    
-    // Create and open an in-memory SQLite connection.
+
     DbConnection connection = new SqliteConnection("Filename=:memory:");
     connection.Open();
 
-    builder.Services.AddSingleton<DbConnection>(connection);
-    
-    // Use the open connection for the DbContext
+    builder.Services.AddSingleton(connection);
     builder.Services.AddDbContext<AppDbContext>(options =>
         options.UseSqlite(connection));
 }
 else
 {
-    // Use SQL Server for Development and Production environments
     builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseSqlServer(builder.Configuration.GetConnectionString("AppDb")));
+        options.UseSqlServer(
+            builder.Configuration.GetConnectionString("AppDb"),
+            sqlOptions =>
+            {
+                sqlOptions.EnableRetryOnFailure(
+                    maxRetryCount: 10,
+                    maxRetryDelay: TimeSpan.FromSeconds(5),
+                    errorNumbersToAdd: null);
+            }));
 }
-// ----------------------------------------------------
-// END DATABASE SETUP
-// ----------------------------------------------------
 
-// Read origins from appsettings.json
-var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() 
-                         ?? Array.Empty<string>();
+// ----------------------------------------------------
+// CORS SETUP
+// ----------------------------------------------------
+var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins")
+    .Get<string[]>() ?? Array.Empty<string>();
 
-// Add CORS policy
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowVueClient", policy =>
@@ -71,10 +70,9 @@ builder.Services.AddCors(options =>
               .AllowAnyMethod());
 });
 
-// Built-in OpenAPI document
-builder.Services.AddOpenApi();
-
-// Add Swagger UI support
+// ----------------------------------------------------
+// SWAGGER
+// ----------------------------------------------------
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -87,23 +85,56 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// Auto apply migrations on startup (This now runs on the SQLite DB in Test env)
+// ----------------------------------------------------
+// APPLY DATABASE MIGRATIONS WITH RETRIES
+// ----------------------------------------------------
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    // If SQLite is used, it applies migrations to the in-memory database
-    db.Database.Migrate();
+
+    int maxAttempts = 10;
+    TimeSpan delay = TimeSpan.FromSeconds(5);
+
+    for (int attempt = 1; attempt <= maxAttempts; attempt++)
+    {
+        try
+        {
+            Console.WriteLine($"Trying database migration... Attempt {attempt}/{maxAttempts}");
+            db.Database.Migrate();
+            Console.WriteLine("Database migration successful!");
+            break;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Database not ready: {ex.Message}");
+
+            if (attempt == maxAttempts)
+            {
+                Console.WriteLine("Max retry attempts reached. Exiting...");
+                throw;
+            }
+
+            await Task.Delay(delay);
+        }
+    }
 }
 
-// Enable CORS
+// ----------------------------------------------------
+// PIPELINE
+// ----------------------------------------------------
 app.UseCors("AllowVueClient");
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
+
 app.UseAuthorization();
 app.MapControllers();
 
-// OpenAPI and Swagger
-app.MapOpenApi();
+// ----------------------------------------------------
+// DEVELOPMENT SWAGGER
+// ----------------------------------------------------
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -114,8 +145,9 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-// Ensure the connection is disposed when the application shuts down
-// This is necessary to properly clean up the in-memory SQLite database
+// ----------------------------------------------------
+// CLEAN UP SQLITE ON SHUTDOWN
+// ----------------------------------------------------
 app.Lifetime.ApplicationStopped.Register(() =>
 {
     var connection = app.Services.GetService<DbConnection>();
