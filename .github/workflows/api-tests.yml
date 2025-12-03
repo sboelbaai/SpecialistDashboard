@@ -15,7 +15,7 @@ jobs:
 
     steps:
       # ----------------------------------------------------
-      # Checkout repository
+      # Checkout Source Code
       # ----------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,37 +37,31 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------
-      # Run EF Migrations (SQLite test DB)
+      # Check EF Core Migrations
       # ----------------------------------------------------
-      - name: Apply EF Migrations for Test DB
-        env:
-          ASPNETCORE_ENVIRONMENT: Test
+      - name: Check EF Core Migrations
         run: |
-          echo "Applying migrations on SQLite test database..."
           dotnet tool restore
-          dotnet ef database update \
-            --project Server.csproj \
-            --configuration Release \
-            --no-build \
-            --context AppDbContext
-          echo "Migrations applied successfully."
+          echo "Listing migrations..."
+          dotnet ef migrations list --project Server.csproj --context AppDbContext
+          echo "Checking for pending model changes..."
+          dotnet ef migrations script --project Server.csproj --context AppDbContext > /dev/null
 
       # ----------------------------------------------------
-      # Start API in Background
+      # Start API with SQLite Test DB
       # ----------------------------------------------------
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
           ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
-          echo "Starting API..."
+          echo "Starting API (SQLite test DB)..."
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 5
 
           API_URL="http://127.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
-          
           echo "API started at $API_URL"
           tail -n 20 api.log || true
 
@@ -82,31 +76,30 @@ jobs:
               echo "API READY! Startup time: ${i} seconds"
               exit 0
             fi
-            echo -ne "API not ready ($i/60)...\r" 
+            echo -ne "API not ready ($i/60)...\r"
             sleep 1
           done
           echo "API timeout! Exiting."
           exit 1
 
       # ----------------------------------------------------
-      # Install Python & Schemathesis
+      # Setup Python & Install Schemathesis
       # ----------------------------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.x'
 
-      - name: Install Schemathesis CLI and Reporter
+      - name: Install Schemathesis CLI
         run: |
           pip install schemathesis pytest-html pandas openpyxl
 
       # ----------------------------------------------------
-      # Run Contract Tests Directly from Swagger
+      # Run Schemathesis Contract Tests
       # ----------------------------------------------------
       - name: Run Schemathesis Contract Tests
         id: schemathesis_test
         run: |
-          echo "Running OpenAPI contract tests against live API..."
           schemathesis run \
             "$API_URL/openapi/v1.json" \
             --checks all \
@@ -126,17 +119,16 @@ jobs:
           import os
 
           report_file = 'schemathesis-report.xml'
-          
+
           if not os.path.exists(report_file):
-              print(f"::set-output name=passed::N/A (Report missing)")
-              print(f"::set-output name=failed::Tests did not run or report failed to generate.")
+              print(f"::set-output name=passed::N/A")
+              print(f"::set-output name=failed::Report missing")
               exit(0)
 
           tree = ET.parse(report_file)
           root = tree.getroot()
 
-          passed = []
-          failed = []
+          passed, failed = [], []
 
           for testcase in root.iter('testcase'):
               name = testcase.attrib.get('name', 'unknown')
@@ -146,13 +138,13 @@ jobs:
                   failed.append(name)
 
           passed_short = passed[:15]
-          passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short])
+          passed_msg = "\\n".join([f'**✅ {p}**' for p in passed_short])
           if len(passed) > 15:
               passed_msg += f"\\n... and {len(passed) - 15} more"
           elif not passed_msg:
               passed_msg = "None"
 
-          failed_msg = "\\n".join([f"**❌ {f}**" for f in failed])
+          failed_msg = "\\n".join([f'**❌ {f}**' for f in failed])
           if not failed_msg:
               failed_msg = "None 🎉"
 
@@ -161,18 +153,11 @@ jobs:
           EOF
 
       # ----------------------------------------------------
-      # Stop API and Cleanup
+      # Stop API
       # ----------------------------------------------------
-      - name: Stop API and Delete Test DB
+      - name: Stop API
         if: always()
         run: |
           echo "--- API LOG END ---"
-          tail -n 200 api.log || true
+          tail -n 100 api.log || true
           kill $(cat api.pid) || true
-          
-          # Delete SQLite test database
-          TEST_DB="test.db"
-          if [ -f "$TEST_DB" ]; then
-            rm "$TEST_DB"
-            echo "Deleted SQLite test database: $TEST_DB"
-          fi

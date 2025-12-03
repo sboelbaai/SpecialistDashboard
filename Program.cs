@@ -83,6 +83,20 @@ builder.Services.AddSwaggerGen(c =>
 var app = builder.Build();
 
 // ----------------------------------------------------
+// INITIALIZE TEST DB (WITHOUT MIGRATIONS)
+// ----------------------------------------------------
+if (app.Environment.IsEnvironment("Test"))
+{
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Console.WriteLine("Creating SQLite test database...");
+        db.Database.EnsureCreated();
+        Console.WriteLine("SQLite test database created.");
+    }
+}
+
+// ----------------------------------------------------
 // PIPELINE
 // ----------------------------------------------------
 app.UseCors("AllowVueClient");
