@@ -14,14 +14,11 @@ jobs:
         working-directory: .
 
     steps:
-   
-      # Checkout Source Code
-    
+      # ----------------------------------------------------------------
+      # 1. Setup & Build
+      # ----------------------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
-
- 
-      # Install .NET 9 SDK
 
       - name: Install .NET 9 SDK
         uses: actions/setup-dotnet@v4
@@ -33,9 +30,9 @@ jobs:
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
-    
-      # Start API in Background
-
+      # ----------------------------------------------------------------
+      # 2. Start API (Background)
+      # ----------------------------------------------------------------
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
@@ -52,26 +49,31 @@ jobs:
           echo "API started at $API_URL"
           tail -n 20 api.log || true
 
-
-      # Wait for API Health Check
-
+      # ----------------------------------------------------------------
+      # 3. Health Check
+      # ----------------------------------------------------------------
       - name: Wait for API
         run: |
           echo "Waiting for API..."
+          # FIX: Pointing to the correct Swashbuckle path
+          TARGET_URL="$API_URL/swagger/v1/swagger.json"
+          
           for i in {1..60}; do
-            if curl -s "$API_URL/openapi/v1.json" >/dev/null; then
-              echo "API READY! Startup time: ${i} seconds"
+            if curl -s "$TARGET_URL" >/dev/null; then
+              echo "✅ API READY! Startup time: ${i} seconds"
               exit 0
             fi
             echo -ne "API not ready ($i/60)...\r" 
             sleep 1
           done
-          echo "API timeout! Exiting."
+          echo "❌ API timeout! Could not reach $TARGET_URL"
+          echo "--- API LOG DUMP ---"
+          tail -n 50 api.log
           exit 1
 
-
-      # Install Schemathesis
-  
+      # ----------------------------------------------------------------
+      # 4. Schemathesis Setup & Run
+      # ----------------------------------------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -81,24 +83,22 @@ jobs:
         run: |
           pip install schemathesis pytest-html pandas openpyxl
 
- 
-      # Run Contract Tests Directly from Swagger
-  
       - name: Run Schemathesis Contract Tests
         id: schemathesis_test
         run: |
           echo "Running OpenAPI contract tests against live API..."
+          # FIX: Pointing to the correct Swashbuckle path
           schemathesis run \
-            "$API_URL/openapi/v1.json" \
+            "$API_URL/swagger/v1/swagger.json" \
             --checks all \
             --header "Accept: application/json" \
             --report junit \
             --report-junit-path schemathesis-report.xml \
             || true
 
- 
-      # Parse Schemathesis Report
-   
+      # ----------------------------------------------------------------
+      # 5. Reporting & Notifications
+      # ----------------------------------------------------------------
       - name: Parse Schemathesis Report
         id: parse_report
         run: |
@@ -113,38 +113,39 @@ jobs:
               print(f"::set-output name=failed::Tests did not run or report failed to generate. Check previous step logs.")
               exit(0)
 
-          tree = ET.parse(report_file)
-          root = tree.getroot()
+          try:
+              tree = ET.parse(report_file)
+              root = tree.getroot()
 
-          passed = []
-          failed = []
+              passed = []
+              failed = []
 
-          for testcase in root.iter('testcase'):
-              name = testcase.attrib.get('name', 'unknown')
-              
-              if testcase.find('failure') is None and testcase.find('error') is None:
-                  passed.append(name)
-              else:
-                  failed.append(name)
+              for testcase in root.iter('testcase'):
+                  name = testcase.attrib.get('name', 'unknown')
+                  
+                  if testcase.find('failure') is None and testcase.find('error') is None:
+                      passed.append(name)
+                  else:
+                      failed.append(name)
 
-          passed_short = passed[:15]
-          passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short]) 
-          if len(passed) > 15:
-              passed_msg += f"\\n... and {len(passed) - 15} more"
-          elif not passed_msg:
-              passed_msg = "None"
+              passed_short = passed[:15]
+              passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short]) 
+              if len(passed) > 15:
+                  passed_msg += f"\\n... and {len(passed) - 15} more"
+              elif not passed_msg:
+                  passed_msg = "None"
 
-          failed_msg = "\\n".join([f"**❌ {f}**" for f in failed]) 
-          if not failed_msg:
-              failed_msg = "None 🎉"
+              failed_msg = "\\n".join([f"**❌ {f}**" for f in failed]) 
+              if not failed_msg:
+                  failed_msg = "None 🎉"
 
-          print(f"::set-output name=passed::{passed_msg}")
-          print(f"::set-output name=failed::{failed_msg}")
+              print(f"::set-output name=passed::{passed_msg}")
+              print(f"::set-output name=failed::{failed_msg}")
+          except Exception as e:
+              print(f"::set-output name=passed::Error parsing report")
+              print(f"::set-output name=failed::{str(e)}")
           EOF
 
-
-      # Export Test Results to Excel (with controller comments)
-      
       - name: Export Test Results to Excel
         run: |
           python3 << 'EOF'
@@ -177,16 +178,19 @@ jobs:
           comment_pattern = re.compile(r"// === REPORT COMMENT START ===(.*?)// === REPORT COMMENT END ===", re.DOTALL)
           comment_data = {}
           for cs_file in Path('Controllers').rglob('*.cs'):
-              content = cs_file.read_text()
-              matches = comment_pattern.findall(content)
-              blocks = []
-              for block in matches:
-                  desc_match = re.search(r"DESCRIPTION:\s*(.*)", block)
-                  expected_match = re.search(r"EXPECTED_OUTCOME:\s*(.*)", block)
-                  description = desc_match.group(1).strip() if desc_match else ""
-                  expected = expected_match.group(1).strip() if expected_match else ""
-                  blocks.append({'description': description, 'expected': expected, 'test_file': str(cs_file)})
-              comment_data[cs_file.stem.replace('Controller','')] = blocks
+              try:
+                  content = cs_file.read_text()
+                  matches = comment_pattern.findall(content)
+                  blocks = []
+                  for block in matches:
+                      desc_match = re.search(r"DESCRIPTION:\s*(.*)", block)
+                      expected_match = re.search(r"EXPECTED_OUTCOME:\s*(.*)", block)
+                      description = desc_match.group(1).strip() if desc_match else ""
+                      expected = expected_match.group(1).strip() if expected_match else ""
+                      blocks.append({'description': description, 'expected': expected, 'test_file': str(cs_file)})
+                  comment_data[cs_file.stem.replace('Controller','')] = blocks
+              except Exception:
+                  continue
 
           # Merge results
           rows = []
@@ -228,35 +232,32 @@ jobs:
               elif status_cell.value == "Failed":
                   status_cell.fill = red_fill
 
-          # Auto-adjust column widths with extra padding
+          # Auto-adjust column widths
           for col in ws.columns:
               max_length = 0
               col_letter = get_column_letter(col[0].column)
               for cell in col:
                   if cell.value:
                       max_length = max(max_length, len(str(cell.value)))
-              # Force wider columns for Description and Expected Outcome
               if col[0].value in ['Description', 'Expected Outcome']:
                   ws.column_dimensions[col_letter].width = max(max_length + 10, 50)
               else:
                   ws.column_dimensions[col_letter].width = max_length + 5
 
           wb.save(excel_file)
-          print(f"Excel report generated with color formatting and wider columns: {excel_file}")
+          print(f"Excel report generated: {excel_file}")
           EOF
 
- 
-      # Send Excel Report to Discord
-  
       - name: Send Excel Report to Discord
         if: always()
         run: |
-          curl -F "file=@api-test-report.xlsx" \
-               -F "payload_json={\"content\": \"📊 API Test Report for commit $GITHUB_SHA\"}" \
-               ${{ secrets.DISCORD_REPORT_WEBHOOK }}
-
-     
-      # Send Discord Notification
+          if [ -f api-test-report.xlsx ]; then
+            curl -F "file=@api-test-report.xlsx" \
+                 -F "payload_json={\"content\": \"📊 API Test Report for commit $GITHUB_SHA\"}" \
+                 ${{ secrets.DISCORD_REPORT_WEBHOOK }}
+          else
+             echo "Report file not found, skipping upload."
+          fi
 
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
@@ -278,12 +279,14 @@ jobs:
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
           ack_no_webhook: true
 
-
-      # Stop API and Cleanup
-
+      # ----------------------------------------------------------------
+      # 6. Cleanup
+      # ----------------------------------------------------------------
       - name: Stop API
         if: always()
         run: |
           echo "--- API LOG END ---"
           tail -n 200 api.log || true
-          kill $(cat api.pid) || true
+          if [ -f api.pid ]; then
+            kill $(cat api.pid) || true
+          fi
