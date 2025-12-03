@@ -107,10 +107,15 @@ jobs:
           import os
 
           report_file = 'schemathesis-report.xml'
-          
+          github_output = os.environ.get('GITHUB_OUTPUT')
+
+          def set_output(name, value):
+              with open(github_output, 'a') as fh:
+                  fh.write(f"{name}={value}\n")
+
           if not os.path.exists(report_file):
-              print(f"::set-output name=passed::N/A (Report missing)")
-              print(f"::set-output name=failed::Tests did not run or report failed to generate. Check previous step logs.")
+              set_output("passed", "N/A (Report missing)")
+              set_output("failed", "Tests did not run or report failed to generate. Check previous step logs.")
               exit(0)
 
           try:
@@ -129,6 +134,8 @@ jobs:
                       failed.append(name)
 
               passed_short = passed[:15]
+              # We use \\n because we want the literal text "\n" to be passed to Discord
+              # (Discord interprets \n as a newline)
               passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short]) 
               if len(passed) > 15:
                   passed_msg += f"\\n... and {len(passed) - 15} more"
@@ -139,11 +146,12 @@ jobs:
               if not failed_msg:
                   failed_msg = "None 🎉"
 
-              print(f"::set-output name=passed::{passed_msg}")
-              print(f"::set-output name=failed::{failed_msg}")
+              set_output("passed", passed_msg)
+              set_output("failed", failed_msg)
+
           except Exception as e:
-              print(f"::set-output name=passed::Error parsing report")
-              print(f"::set-output name=failed::{str(e)}")
+              set_output("passed", "Error parsing report")
+              set_output("failed", str(e))
           EOF
 
       - name: Export Test Results to Excel
