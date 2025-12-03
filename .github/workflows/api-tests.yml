@@ -14,12 +14,15 @@ jobs:
         working-directory: .
 
     steps:
-    
+   
       # Checkout Source Code
+    
       - name: Checkout repository
         uses: actions/checkout@v4
 
+ 
       # Install .NET 9 SDK
+
       - name: Install .NET 9 SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -29,8 +32,24 @@ jobs:
         run: |
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
+
+
+      # EF Migrations (SQLite In-Memory Test Database)
+
+      - name: Apply EF migrations
+        env:
+          ASPNETCORE_ENVIRONMENT: Test
+        run: |
+          dotnet tool restore
+          dotnet ef database update \
+            --project Server.csproj \
+            --configuration Release \
+            --no-build \
+            --context AppDbContext
+
     
       # Start API in Background
+
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
@@ -47,7 +66,9 @@ jobs:
           echo "API started at $API_URL"
           tail -n 20 api.log || true
 
+
       # Wait for API Health Check
+
       - name: Wait for API
         run: |
           echo "Waiting for API..."
@@ -62,7 +83,9 @@ jobs:
           echo "API timeout! Exiting."
           exit 1
 
+
       # Install Schemathesis
+  
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -72,7 +95,9 @@ jobs:
         run: |
           pip install schemathesis pytest-html pandas openpyxl
 
+ 
       # Run Contract Tests Directly from Swagger
+  
       - name: Run Schemathesis Contract Tests
         id: schemathesis_test
         run: |
@@ -85,7 +110,9 @@ jobs:
             --report-junit-path schemathesis-report.xml \
             || true
 
+ 
       # Parse Schemathesis Report
+   
       - name: Parse Schemathesis Report
         id: parse_report
         run: |
@@ -129,7 +156,9 @@ jobs:
           print(f"::set-output name=failed::{failed_msg}")
           EOF
 
+
       # Export Test Results to Excel (with controller comments)
+      
       - name: Export Test Results to Excel
         run: |
           python3 << 'EOF'
@@ -230,7 +259,9 @@ jobs:
           print(f"Excel report generated with color formatting and wider columns: {excel_file}")
           EOF
 
+ 
       # Send Excel Report to Discord
+  
       - name: Send Excel Report to Discord
         if: always()
         run: |
@@ -238,7 +269,9 @@ jobs:
                -F "payload_json={\"content\": \"📊 API Test Report for commit $GITHUB_SHA\"}" \
                ${{ secrets.DISCORD_REPORT_WEBHOOK }}
 
+     
       # Send Discord Notification
+
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
@@ -259,7 +292,9 @@ jobs:
           image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
           ack_no_webhook: true
 
+
       # Stop API and Cleanup
+
       - name: Stop API
         if: always()
         run: |
