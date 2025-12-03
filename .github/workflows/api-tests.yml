@@ -8,53 +8,52 @@ on:
 jobs:
   test-api:
     runs-on: ubuntu-latest
-
     defaults:
       run:
         working-directory: .
 
     steps:
-   
       # Checkout Source Code
-    
       - name: Checkout repository
         uses: actions/checkout@v4
 
- 
       # Install .NET 9 SDK
-
       - name: Install .NET 9 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
 
+      # Restore & Build API
       - name: Restore & Build API
         run: |
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
-    
-      # Start API in Background
-
+      # Start API in Background (Delete old SQLite DB first)
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
           ASPNETCORE_URLS: http://0.0.0.0:5000 
         run: |
+          echo "Cleaning up old SQLite test database..."
+          TEST_DB="test.db"
+          if [ -f "$TEST_DB" ]; then
+            rm "$TEST_DB"
+            echo "Deleted existing $TEST_DB"
+          fi
+
           echo "Starting API..."
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 5
-          
+
           API_URL="http://127.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
-          
+
           echo "API started at $API_URL"
           tail -n 20 api.log || true
 
-
       # Wait for API Health Check
-
       - name: Wait for API
         run: |
           echo "Waiting for API..."
@@ -63,15 +62,13 @@ jobs:
               echo "API READY! Startup time: ${i} seconds"
               exit 0
             fi
-            echo -ne "API not ready ($i/60)...\r" 
+            echo -ne "API not ready ($i/60)...\r"
             sleep 1
           done
           echo "API timeout! Exiting."
           exit 1
 
-
-      # Install Schemathesis
-  
+      # Install Python + Schemathesis
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -81,13 +78,10 @@ jobs:
         run: |
           pip install schemathesis pytest-html pandas openpyxl
 
- 
-      # Run Contract Tests Directly from Swagger
-  
+      # Run Contract Tests
       - name: Run Schemathesis Contract Tests
         id: schemathesis_test
         run: |
-          echo "Running OpenAPI contract tests against live API..."
           schemathesis run \
             "$API_URL/openapi/v1.json" \
             --checks all \
@@ -96,9 +90,7 @@ jobs:
             --report-junit-path schemathesis-report.xml \
             || true
 
- 
-      # Parse Schemathesis Report
-   
+      # Parse Report (Python)
       - name: Parse Schemathesis Report
         id: parse_report
         run: |
@@ -107,10 +99,9 @@ jobs:
           import os
 
           report_file = 'schemathesis-report.xml'
-          
           if not os.path.exists(report_file):
               print(f"::set-output name=passed::N/A (Report missing)")
-              print(f"::set-output name=failed::Tests did not run or report failed to generate. Check previous step logs.")
+              print(f"::set-output name=failed::Tests did not run or report failed to generate.")
               exit(0)
 
           tree = ET.parse(report_file)
@@ -121,166 +112,21 @@ jobs:
 
           for testcase in root.iter('testcase'):
               name = testcase.attrib.get('name', 'unknown')
-              
               if testcase.find('failure') is None and testcase.find('error') is None:
                   passed.append(name)
               else:
                   failed.append(name)
 
-          passed_short = passed[:15]
-          passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short]) 
+          passed_msg = "\\n".join([f'**✅ {p}**' for p in passed[:15]])
           if len(passed) > 15:
-              passed_msg += f"\\n... and {len(passed) - 15} more"
-          elif not passed_msg:
-              passed_msg = "None"
-
-          failed_msg = "\\n".join([f"**❌ {f}**" for f in failed]) 
-          if not failed_msg:
-              failed_msg = "None 🎉"
+              passed_msg += f"\\n... and {len(passed)-15} more"
+          failed_msg = "\\n".join([f'**❌ {f}**' for f in failed]) or "None 🎉"
 
           print(f"::set-output name=passed::{passed_msg}")
           print(f"::set-output name=failed::{failed_msg}")
           EOF
 
-
-      # Export Test Results to Excel (with controller comments)
-      
-      - name: Export Test Results to Excel
-        run: |
-          python3 << 'EOF'
-          import xml.etree.ElementTree as ET
-          import pandas as pd
-          import os
-          import re
-          from pathlib import Path
-          from openpyxl import load_workbook
-          from openpyxl.styles import PatternFill
-          from openpyxl.utils import get_column_letter
-
-          report_file = 'schemathesis-report.xml'
-          excel_file = 'api-test-report.xlsx'
-
-          if not os.path.exists(report_file):
-              print(f"{report_file} not found! Skipping Excel export.")
-              exit(0)
-
-          # Parse XML results
-          tree = ET.parse(report_file)
-          root = tree.getroot()
-          test_results = {}
-          for testcase in root.iter('testcase'):
-              name = testcase.attrib.get('name', 'unknown')
-              status = "Passed" if testcase.find('failure') is None and testcase.find('error') is None else "Failed"
-              test_results[name] = {'status': status}
-
-          # Parse controller comments inside methods
-          comment_pattern = re.compile(r"// === REPORT COMMENT START ===(.*?)// === REPORT COMMENT END ===", re.DOTALL)
-          comment_data = {}
-          for cs_file in Path('Controllers').rglob('*.cs'):
-              content = cs_file.read_text()
-              matches = comment_pattern.findall(content)
-              blocks = []
-              for block in matches:
-                  desc_match = re.search(r"DESCRIPTION:\s*(.*)", block)
-                  expected_match = re.search(r"EXPECTED_OUTCOME:\s*(.*)", block)
-                  description = desc_match.group(1).strip() if desc_match else ""
-                  expected = expected_match.group(1).strip() if expected_match else ""
-                  blocks.append({'description': description, 'expected': expected, 'test_file': str(cs_file)})
-              comment_data[cs_file.stem.replace('Controller','')] = blocks
-
-          # Merge results
-          rows = []
-          for endpoint, result in test_results.items():
-              key = None
-              for k in comment_data:
-                  if k.lower() in endpoint.lower():
-                      key = k
-                      break
-              if key and comment_data[key]:
-                  block = comment_data[key][0]
-                  description = block['description']
-                  expected = block['expected']
-                  test_file = block['test_file']
-              else:
-                  description = ""
-                  expected = ""
-                  test_file = ""
-              rows.append({
-                  "Endpoint": endpoint,
-                  "Description": description,
-                  "Expected Outcome": expected,
-                  "Test File": test_file,
-                  "Status": result['status']
-              })
-
-          df = pd.DataFrame(rows)
-          df.to_excel(excel_file, index=False)
-
-          # Apply conditional formatting
-          wb = load_workbook(excel_file)
-          ws = wb.active
-          green_fill = PatternFill(start_color='C6EFCE', end_color='C6EFCE', fill_type='solid')
-          red_fill = PatternFill(start_color='FFC7CE', end_color='FFC7CE', fill_type='solid')
-          for row in range(2, ws.max_row + 1):
-              status_cell = ws[f"E{row}"]
-              if status_cell.value == "Passed":
-                  status_cell.fill = green_fill
-              elif status_cell.value == "Failed":
-                  status_cell.fill = red_fill
-
-          # Auto-adjust column widths with extra padding
-          for col in ws.columns:
-              max_length = 0
-              col_letter = get_column_letter(col[0].column)
-              for cell in col:
-                  if cell.value:
-                      max_length = max(max_length, len(str(cell.value)))
-              # Force wider columns for Description and Expected Outcome
-              if col[0].value in ['Description', 'Expected Outcome']:
-                  ws.column_dimensions[col_letter].width = max(max_length + 10, 50)
-              else:
-                  ws.column_dimensions[col_letter].width = max_length + 5
-
-          wb.save(excel_file)
-          print(f"Excel report generated with color formatting and wider columns: {excel_file}")
-          EOF
-
- 
-      # Send Excel Report to Discord
-  
-      - name: Send Excel Report to Discord
-        if: always()
-        run: |
-          curl -F "file=@api-test-report.xlsx" \
-               -F "payload_json={\"content\": \"📊 API Test Report for commit $GITHUB_SHA\"}" \
-               ${{ secrets.DISCORD_REPORT_WEBHOOK }}
-
-     
-      # Send Discord Notification
-
-      - name: Send Discord Notification
-        uses: sarisia/actions-status-discord@v1
-        if: always()
-        with:
-          webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          status: ${{ job.status }}
-          title: "DZH API Contract Tests (${{ github.ref_name }})"
-          description: |
-            Test run completed for commit **${{ github.sha }}**.
-
-            **PASSED Endpoints:**
-            ${{ steps.parse_report.outputs.passed }}
-
-            **FAILED Endpoints:**
-            ${{ steps.parse_report.outputs.failed }}
-
-            [View Run Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
-          ack_no_webhook: true
-
-
-      # Stop API and Cleanup
-
+      # Stop API
       - name: Stop API
         if: always()
         run: |

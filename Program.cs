@@ -33,14 +33,11 @@ builder.Services.AddControllers(options =>
 // ----------------------------------------------------
 if (builder.Environment.IsEnvironment("Test"))
 {
-    Console.WriteLine("--- Using SQLite In-Memory Database for Testing ---");
-
-    DbConnection connection = new SqliteConnection("Filename=:memory:");
-    connection.Open();
-
-    builder.Services.AddSingleton(connection);
+    Console.WriteLine("--- Using SQLite Test Database ---");
+    var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
+    var connectionString = $"Data Source={sqlitePath}";
     builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseSqlite(connection));
+        options.UseSqlite(connectionString));
 }
 else
 {
@@ -86,52 +83,43 @@ builder.Services.AddSwaggerGen(c =>
 var app = builder.Build();
 
 // ----------------------------------------------------
-// APPLY DATABASE INITIALIZATION
+// APPLY DATABASE MIGRATIONS
 // ----------------------------------------------------
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-    if (app.Environment.IsEnvironment("Test"))
+    int maxAttempts = 10;
+    TimeSpan delay = TimeSpan.FromSeconds(5);
+
+    for (int attempt = 1; attempt <= maxAttempts; attempt++)
     {
-        try 
+        try
         {
-            Console.WriteLine("Initializing In-Memory Database...");
-            db.Database.EnsureCreated();
-            Console.WriteLine("In-Memory Database created successfully.");
+            if (app.Environment.IsEnvironment("Test"))
+            {
+                Console.WriteLine("TEST MODE: Applying migrations on SQLite test DB...");
+            }
+            else
+            {
+                Console.WriteLine("DEV/PROD MODE: Applying migrations on SQL Server...");
+            }
+
+            db.Database.Migrate();
+            Console.WriteLine("Database migrations applied successfully!");
+            break;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error creating In-Memory DB: {ex.Message}");
-            throw; // Fail fast if testing DB can't start
-        }
-    }
-    else
-    {
-        int maxAttempts = 10;
-        TimeSpan delay = TimeSpan.FromSeconds(5);
+            Console.WriteLine($"Database not ready: {ex.Message}");
 
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            try
+            if (attempt == maxAttempts)
             {
-                Console.WriteLine($"Trying database migration... Attempt {attempt}/{maxAttempts}");
-                db.Database.Migrate();
-                Console.WriteLine("Database migration successful!");
-                break;
+                Console.WriteLine("Max retry attempts reached. Exiting...");
+                throw;
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Database not ready: {ex.Message}");
 
-                if (attempt == maxAttempts)
-                {
-                    Console.WriteLine("Max retry attempts reached. Exiting...");
-                    throw;
-                }
-
-                await Task.Delay(delay);
-            }
+            await Task.Delay(delay);
         }
     }
 }
@@ -167,8 +155,15 @@ if (app.Environment.IsDevelopment())
 // ----------------------------------------------------
 app.Lifetime.ApplicationStopped.Register(() =>
 {
-    var connection = app.Services.GetService<DbConnection>();
-    connection?.Dispose();
+    if (app.Environment.IsEnvironment("Test"))
+    {
+        var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
+        if (File.Exists(sqlitePath))
+        {
+            File.Delete(sqlitePath);
+            Console.WriteLine($"Deleted SQLite test DB: {sqlitePath}");
+        }
+    }
 });
 
 app.Run();
