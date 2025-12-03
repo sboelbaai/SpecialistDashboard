@@ -86,35 +86,52 @@ builder.Services.AddSwaggerGen(c =>
 var app = builder.Build();
 
 // ----------------------------------------------------
-// APPLY DATABASE MIGRATIONS WITH RETRIES
+// APPLY DATABASE INITIALIZATION
 // ----------------------------------------------------
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-    int maxAttempts = 10;
-    TimeSpan delay = TimeSpan.FromSeconds(5);
-
-    for (int attempt = 1; attempt <= maxAttempts; attempt++)
+    if (app.Environment.IsEnvironment("Test"))
     {
-        try
+        try 
         {
-            Console.WriteLine($"Trying database migration... Attempt {attempt}/{maxAttempts}");
-            db.Database.Migrate();
-            Console.WriteLine("Database migration successful!");
-            break;
+            Console.WriteLine("Initializing In-Memory Database...");
+            db.Database.EnsureCreated();
+            Console.WriteLine("In-Memory Database created successfully.");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Database not ready: {ex.Message}");
+            Console.WriteLine($"Error creating In-Memory DB: {ex.Message}");
+            throw; // Fail fast if testing DB can't start
+        }
+    }
+    else
+    {
+        int maxAttempts = 10;
+        TimeSpan delay = TimeSpan.FromSeconds(5);
 
-            if (attempt == maxAttempts)
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
             {
-                Console.WriteLine("Max retry attempts reached. Exiting...");
-                throw;
+                Console.WriteLine($"Trying database migration... Attempt {attempt}/{maxAttempts}");
+                db.Database.Migrate();
+                Console.WriteLine("Database migration successful!");
+                break;
             }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Database not ready: {ex.Message}");
 
-            await Task.Delay(delay);
+                if (attempt == maxAttempts)
+                {
+                    Console.WriteLine("Max retry attempts reached. Exiting...");
+                    throw;
+                }
+
+                await Task.Delay(delay);
+            }
         }
     }
 }
