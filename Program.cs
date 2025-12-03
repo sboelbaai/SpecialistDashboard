@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using backend.Data;
+using Server.Data;
 using Microsoft.OpenApi.Models;
 using Microsoft.Data.Sqlite; // New namespace for SqliteConnection
 using System.Data.Common; // New namespace for DbConnection
