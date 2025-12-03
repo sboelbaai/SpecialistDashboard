@@ -83,48 +83,6 @@ builder.Services.AddSwaggerGen(c =>
 var app = builder.Build();
 
 // ----------------------------------------------------
-// APPLY DATABASE MIGRATIONS
-// ----------------------------------------------------
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-    int maxAttempts = 10;
-    TimeSpan delay = TimeSpan.FromSeconds(5);
-
-    for (int attempt = 1; attempt <= maxAttempts; attempt++)
-    {
-        try
-        {
-            if (app.Environment.IsEnvironment("Test"))
-            {
-                Console.WriteLine("TEST MODE: Applying migrations on SQLite test DB...");
-            }
-            else
-            {
-                Console.WriteLine("DEV/PROD MODE: Applying migrations on SQL Server...");
-            }
-
-            db.Database.Migrate();
-            Console.WriteLine("Database migrations applied successfully!");
-            break;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Database not ready: {ex.Message}");
-
-            if (attempt == maxAttempts)
-            {
-                Console.WriteLine("Max retry attempts reached. Exiting...");
-                throw;
-            }
-
-            await Task.Delay(delay);
-        }
-    }
-}
-
-// ----------------------------------------------------
 // PIPELINE
 // ----------------------------------------------------
 app.UseCors("AllowVueClient");

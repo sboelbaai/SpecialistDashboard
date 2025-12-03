@@ -8,40 +8,58 @@ on:
 jobs:
   test-api:
     runs-on: ubuntu-latest
+
     defaults:
       run:
         working-directory: .
 
     steps:
-      # Checkout Source Code
+      # ----------------------------------------------------
+      # Checkout repository
+      # ----------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # ----------------------------------------------------
       # Install .NET 9 SDK
+      # ----------------------------------------------------
       - name: Install .NET 9 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
 
+      # ----------------------------------------------------
       # Restore & Build API
+      # ----------------------------------------------------
       - name: Restore & Build API
         run: |
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
-      # Start API in Background (Delete old SQLite DB first)
+      # ----------------------------------------------------
+      # Run EF Migrations (SQLite test DB)
+      # ----------------------------------------------------
+      - name: Apply EF Migrations for Test DB
+        env:
+          ASPNETCORE_ENVIRONMENT: Test
+        run: |
+          echo "Applying migrations on SQLite test database..."
+          dotnet tool restore
+          dotnet ef database update \
+            --project Server.csproj \
+            --configuration Release \
+            --no-build \
+            --context AppDbContext
+          echo "Migrations applied successfully."
+
+      # ----------------------------------------------------
+      # Start API in Background
+      # ----------------------------------------------------
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
-          ASPNETCORE_URLS: http://0.0.0.0:5000 
+          ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
-          echo "Cleaning up old SQLite test database..."
-          TEST_DB="test.db"
-          if [ -f "$TEST_DB" ]; then
-            rm "$TEST_DB"
-            echo "Deleted existing $TEST_DB"
-          fi
-
           echo "Starting API..."
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
@@ -49,11 +67,13 @@ jobs:
 
           API_URL="http://127.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
-
+          
           echo "API started at $API_URL"
           tail -n 20 api.log || true
 
+      # ----------------------------------------------------
       # Wait for API Health Check
+      # ----------------------------------------------------
       - name: Wait for API
         run: |
           echo "Waiting for API..."
@@ -62,13 +82,15 @@ jobs:
               echo "API READY! Startup time: ${i} seconds"
               exit 0
             fi
-            echo -ne "API not ready ($i/60)...\r"
+            echo -ne "API not ready ($i/60)...\r" 
             sleep 1
           done
           echo "API timeout! Exiting."
           exit 1
 
-      # Install Python + Schemathesis
+      # ----------------------------------------------------
+      # Install Python & Schemathesis
+      # ----------------------------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -78,10 +100,13 @@ jobs:
         run: |
           pip install schemathesis pytest-html pandas openpyxl
 
-      # Run Contract Tests
+      # ----------------------------------------------------
+      # Run Contract Tests Directly from Swagger
+      # ----------------------------------------------------
       - name: Run Schemathesis Contract Tests
         id: schemathesis_test
         run: |
+          echo "Running OpenAPI contract tests against live API..."
           schemathesis run \
             "$API_URL/openapi/v1.json" \
             --checks all \
@@ -90,7 +115,9 @@ jobs:
             --report-junit-path schemathesis-report.xml \
             || true
 
-      # Parse Report (Python)
+      # ----------------------------------------------------
+      # Parse Schemathesis Report
+      # ----------------------------------------------------
       - name: Parse Schemathesis Report
         id: parse_report
         run: |
@@ -99,6 +126,7 @@ jobs:
           import os
 
           report_file = 'schemathesis-report.xml'
+          
           if not os.path.exists(report_file):
               print(f"::set-output name=passed::N/A (Report missing)")
               print(f"::set-output name=failed::Tests did not run or report failed to generate.")
@@ -117,19 +145,34 @@ jobs:
               else:
                   failed.append(name)
 
-          passed_msg = "\\n".join([f'**✅ {p}**' for p in passed[:15]])
+          passed_short = passed[:15]
+          passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short])
           if len(passed) > 15:
-              passed_msg += f"\\n... and {len(passed)-15} more"
-          failed_msg = "\\n".join([f'**❌ {f}**' for f in failed]) or "None 🎉"
+              passed_msg += f"\\n... and {len(passed) - 15} more"
+          elif not passed_msg:
+              passed_msg = "None"
+
+          failed_msg = "\\n".join([f"**❌ {f}**" for f in failed])
+          if not failed_msg:
+              failed_msg = "None 🎉"
 
           print(f"::set-output name=passed::{passed_msg}")
           print(f"::set-output name=failed::{failed_msg}")
           EOF
 
-      # Stop API
-      - name: Stop API
+      # ----------------------------------------------------
+      # Stop API and Cleanup
+      # ----------------------------------------------------
+      - name: Stop API and Delete Test DB
         if: always()
         run: |
           echo "--- API LOG END ---"
           tail -n 200 api.log || true
           kill $(cat api.pid) || true
+          
+          # Delete SQLite test database
+          TEST_DB="test.db"
+          if [ -f "$TEST_DB" ]; then
+            rm "$TEST_DB"
+            echo "Deleted SQLite test database: $TEST_DB"
+          fi
