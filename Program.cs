@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using backend.Data;
+using Server.Data;
 using Microsoft.OpenApi.Models;
 using Microsoft.Data.Sqlite;
 using System.Data.Common;
