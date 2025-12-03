@@ -33,20 +33,6 @@ jobs:
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
-
-      # EF Migrations (SQLite In-Memory Test Database)
-
-      - name: Apply EF migrations
-        env:
-          ASPNETCORE_ENVIRONMENT: Test
-        run: |
-          dotnet tool restore
-          dotnet ef database update \
-            --project Server.csproj \
-            --configuration Release \
-            --no-build \
-            --context AppDbContext
-
     
       # Start API in Background
 
