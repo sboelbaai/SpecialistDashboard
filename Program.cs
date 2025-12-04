@@ -110,7 +110,6 @@ if (app.Environment.IsEnvironment("Test"))
             // Vang de migratiefout op en log deze, maar laat de applicatie opstarten 
             // zodat we de foutmelding in de pipeline log kunnen zien.
             Console.WriteLine($"Error during test database initialization: {ex.Message}");
-            // Optioneel: Je zou hier 'throw;' kunnen toevoegen om de applicatie te forceren te stoppen
         }
     }
 }

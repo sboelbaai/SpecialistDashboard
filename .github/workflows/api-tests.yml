@@ -31,14 +31,27 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------------------
-      # Start API (Includes DB Migrate & Seed)
+      # Apply DB Migrations (CLI control)
       # ----------------------------------------------------------------
-      - name: Start API (DB Migration & Seed) 
+      - name: Apply DB Migrations to SQLite 💾
+        run: |
+          echo "Applying migrations to test.db using dotnet ef..."
+          # Zorgt ervoor dat de tool beschikbaar is
+          dotnet tool install --global dotnet-ef || true
+          
+          # Dit voert de migratie handmatig uit op de TEST-omgeving (SQLite)
+          dotnet ef database update --project Server.csproj --environment Test
+
+      # ----------------------------------------------------------------
+      # Start API (Schema is ready)
+      # ----------------------------------------------------------------
+      - name: Start API (Schema is ready) 🚀
         env:
-          ASPNETCORE_ENVIRONMENT: Test  # Activeert de SQLite setup en de Migrate() code in Program.cs
+          ASPNETCORE_ENVIRONMENT: Test  # API gebruikt SQLite connectiestring
           ASPNETCORE_URLS: http://0.0.0.0:5000 
         run: |
-          echo "Starting API, which will trigger DB migration..."
+          echo "Starting API..."
+          # Start de API zonder dat deze de migratie zelf uitvoert in C#
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 3 
@@ -47,22 +60,21 @@ jobs:
           echo "API_URL=$API_URL" >> $GITHUB_ENV
           
           echo "API process started at $API_URL"
-          # tail wordt hier behouden voor snelle initial debug, maar is niet de volledige log
           tail -n 20 api.log || true
 
       # ----------------------------------------------------------------
-      # Health Check (Wait for DB + Swagger readiness)
+      # Health Check (Wait for API readiness)
       # ----------------------------------------------------------------
       - name: Wait for API and DB Readiness
         run: |
-          echo "Waiting for API (including database migration) to complete..."
+          echo "Waiting for API to respond (DB already migrated)..."
           TARGET_URL="$API_URL/swagger/v1/swagger.json"
           
           for i in {1..60}; do
             if curl -s "$TARGET_URL" >/dev/null; then
               echo "✅ API READY! Startup time: ${i} seconds"
               
-              # DUMP DE VOLLEDIGE LOG HIER, WAAR WE WETEN DAT DE MIGRATIE SUCCESVOL WAS
+              # DUMP DE VOLLEDIGE LOG BIJ SUCCES
               echo "--- COMPLETE API STARTUP LOG DUMP (SUCCESS) ---"
               cat api.log 
               echo "------------------------------------------------"
@@ -80,7 +92,7 @@ jobs:
           exit 1
           
       # ----------------------------------------------------------------
-      # Schemathesis Setup 
+      # Schemathesis Setup & Run 
       # ----------------------------------------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -104,7 +116,7 @@ jobs:
             || true
 
       # ----------------------------------------------------------------
-      # Reporting & Notifications 
+      # 6. Reporting & Notifications 
       # ----------------------------------------------------------------
       - name: Parse Schemathesis Report
         id: parse_report
