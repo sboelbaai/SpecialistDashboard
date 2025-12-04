@@ -97,19 +97,25 @@ if (app.Environment.IsEnvironment("Test"))
         try
         {
             // 1. VOER DE MIGRATIES UIT op de geconfigureerde SQLite file
-            // Dit creëert de database en het schema als het niet bestaat.
+            // Dit creëert de database en het schema (tabellen, etc.)
             db.Database.Migrate(); 
             
             // 2. VOEG TEST DATA TOE (Seeding)
-            Console.WriteLine("Test database initialization complete.");
+            // Dit is tijdelijk overgeslagen. Voeg hier later 'SeedTestData.Initialize(db);' toe.
+            
+            Console.WriteLine("Test database initialization complete (Seeding skipped).");
         }
         catch (Exception ex)
         {
-            // Als de migratie of seeding mislukt, log dit in de console/pipeline
+            // Vang de migratiefout op en log deze, maar laat de applicatie opstarten 
+            // zodat we de foutmelding in de pipeline log kunnen zien.
             Console.WriteLine($"Error during test database initialization: {ex.Message}");
+            // Optioneel: Je zou hier 'throw;' kunnen toevoegen om de applicatie te forceren te stoppen
         }
     }
 }
+
+
 
 // ----------------------------------------------------
 // PIPELINE
