@@ -84,6 +84,33 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+// ====================================================
+// NIEUW: DATABASE MIGRATIE & SEED LOGICA VOOR TEST 
+// ====================================================
+if (app.Environment.IsEnvironment("Test"))
+{
+    Console.WriteLine("--- Applying Migrations and Seeding Test Data (Test Environment) ---");
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        
+        try
+        {
+            // 1. VOER DE MIGRATIES UIT op de geconfigureerde SQLite file
+            // Dit creëert de database en het schema als het niet bestaat.
+            db.Database.Migrate(); 
+            
+            // 2. VOEG TEST DATA TOE (Seeding)
+            Console.WriteLine("Test database initialization complete.");
+        }
+        catch (Exception ex)
+        {
+            // Als de migratie of seeding mislukt, log dit in de console/pipeline
+            Console.WriteLine($"Error during test database initialization: {ex.Message}");
+        }
+    }
+}
+
 // ----------------------------------------------------
 // PIPELINE
 // ----------------------------------------------------

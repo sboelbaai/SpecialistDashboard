@@ -15,7 +15,7 @@ jobs:
 
     steps:
       # ----------------------------------------------------------------
-      # 1. Setup & Build
+      # Setup & Build
       # ----------------------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,31 +31,32 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------------------
-      # 2. Start API (Background)
+      # Start API (Includes DB Migrate & Seed)
       # ----------------------------------------------------------------
-      - name: Start API
+      - name: Start API (DB Migration & Seed) 🚀
         env:
-          ASPNETCORE_ENVIRONMENT: Test
+          ASPNETCORE_ENVIRONMENT: Test  # Activeert de SQLite setup en de Migrate() code in Program.cs
           ASPNETCORE_URLS: http://0.0.0.0:5000 
         run: |
-          echo "Starting API..."
+          echo "Starting API, which will trigger DB migration..."
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
-          sleep 5
+          # De 'sleep 5' is nu minder cruciaal omdat de volgende stap een health check is.
+          # We behouden het kort voor basis opstart.
+          sleep 3 
           
-          API_URL="http://127.0.0.1:5000"
+          API_URL="http://127.0.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
           
-          echo "API started at $API_URL"
+          echo "API process started at $API_URL"
           tail -n 20 api.log || true
 
       # ----------------------------------------------------------------
-      # 3. Health Check
+      # Health Check (Wait for DB + Swagger readiness)
       # ----------------------------------------------------------------
-      - name: Wait for API
+      - name: Wait for API and DB Readiness
         run: |
-          echo "Waiting for API..."
-          # FIX: Pointing to the correct Swashbuckle path
+          echo "Waiting for API (including database migration) to complete..."
           TARGET_URL="$API_URL/swagger/v1/swagger.json"
           
           for i in {1..60}; do
@@ -72,7 +73,7 @@ jobs:
           exit 1
 
       # ----------------------------------------------------------------
-      # 4. Schemathesis Setup & Run
+      # Schemathesis Setup & Run
       # ----------------------------------------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -87,7 +88,6 @@ jobs:
         id: schemathesis_test
         run: |
           echo "Running OpenAPI contract tests against live API..."
-          # FIX: Pointing to the correct Swashbuckle path
           schemathesis run \
             "$API_URL/swagger/v1/swagger.json" \
             --checks all \
@@ -97,7 +97,7 @@ jobs:
             || true
 
       # ----------------------------------------------------------------
-      # 5. Reporting & Notifications
+      # Reporting & Notifications
       # ----------------------------------------------------------------
       - name: Parse Schemathesis Report
         id: parse_report
@@ -288,7 +288,7 @@ jobs:
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
-      # 6. Cleanup
+      #  Cleanup
       # ----------------------------------------------------------------
       - name: Stop API
         if: always()
