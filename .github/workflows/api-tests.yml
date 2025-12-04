@@ -33,7 +33,7 @@ jobs:
       # ----------------------------------------------------------------
       # Start API (Includes DB Migrate & Seed)
       # ----------------------------------------------------------------
-      - name: Start API (DB Migration & Seed) 🚀
+      - name: Start API (DB Migration & Seed) 
         env:
           ASPNETCORE_ENVIRONMENT: Test  # Activeert de SQLite setup en de Migrate() code in Program.cs
           ASPNETCORE_URLS: http://0.0.0.0:5000 
@@ -47,18 +47,8 @@ jobs:
           echo "API_URL=$API_URL" >> $GITHUB_ENV
           
           echo "API process started at $API_URL"
+          # tail wordt hier behouden voor snelle initial debug, maar is niet de volledige log
           tail -n 20 api.log || true
-
-      # ----------------------------------------------------------------
-      # NIEUW: LOG INSPECTIE STAP
-      # ----------------------------------------------------------------
-      - name: Inspect DB Migration and Startup Log
-        if: always() # Toon deze log altijd
-        run: |
-          echo "--- COMPLETE API STARTUP LOG DUMP (api.log) ---"
-          # Print de volledige loginhoud inclusief de output van db.Database.Migrate()
-          cat api.log 
-          echo "------------------------------------------------"
 
       # ----------------------------------------------------------------
       # Health Check (Wait for DB + Swagger readiness)
@@ -71,13 +61,21 @@ jobs:
           for i in {1..60}; do
             if curl -s "$TARGET_URL" >/dev/null; then
               echo "✅ API READY! Startup time: ${i} seconds"
+              
+              # DUMP DE VOLLEDIGE LOG HIER, WAAR WE WETEN DAT DE MIGRATIE SUCCESVOL WAS
+              echo "--- COMPLETE API STARTUP LOG DUMP (SUCCESS) ---"
+              cat api.log 
+              echo "------------------------------------------------"
+              
               exit 0
             fi
             echo -ne "API not ready ($i/60)...\r" 
             sleep 1
           done
           echo "❌ API timeout! Could not reach $TARGET_URL"
-          echo "--- API LOG DUMP ---"
+          
+          # DUMP DE LOG BIJ EEN FOUT
+          echo "--- API LOG DUMP (FAILURE) ---"
           tail -n 50 api.log
           exit 1
           
