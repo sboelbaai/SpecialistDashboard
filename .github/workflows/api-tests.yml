@@ -33,19 +33,22 @@ jobs:
       # ----------------------------------------------------------------
       # Apply DB Migrations (CLI control)
       # ----------------------------------------------------------------
-      - name: Apply DB Migrations to SQLite 💾
+      - name: Apply DB Migrations to SQLite 
         run: |
           echo "Applying migrations to test.db using dotnet ef..."
-          # Zorgt ervoor dat de tool beschikbaar is
-          dotnet tool install --global dotnet-ef || true
           
-          # Dit voert de migratie handmatig uit op de TEST-omgeving (SQLite)
-          dotnet ef database update --project Server.csproj --environment Test
+          # Gebruik 'dotnet tool install --local' en vervolgens 'dotnet tool restore'
+          # OF, nog simpeler en robuuster:
+          
+          dotnet ef database update \
+            --project Server.csproj \
+            --environment Test \
+            --startup-project Server.csproj
 
       # ----------------------------------------------------------------
       # Start API (Schema is ready)
       # ----------------------------------------------------------------
-      - name: Start API (Schema is ready) 🚀
+      - name: Start API (Schema is ready) 
         env:
           ASPNETCORE_ENVIRONMENT: Test  # API gebruikt SQLite connectiestring
           ASPNETCORE_URLS: http://0.0.0.0:5000 
@@ -116,7 +119,7 @@ jobs:
             || true
 
       # ----------------------------------------------------------------
-      # 6. Reporting & Notifications 
+      # Reporting & Notifications 
       # ----------------------------------------------------------------
       - name: Parse Schemathesis Report
         id: parse_report
