@@ -35,7 +35,7 @@ The `appsettings.json` and Docker container are configured to use the following 
 
 Once the database container is running:
 
-  Run the migrations:
+1.  Run the migrations:
     ```bash
     dotnet ef database update
     ```
