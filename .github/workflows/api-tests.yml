@@ -36,14 +36,12 @@ jobs:
       - name: Apply DB Migrations to SQLite 
         run: |
           echo "Applying migrations to test.db using dotnet ef..."
-          
-          # Gebruik 'dotnet tool install --local' en vervolgens 'dotnet tool restore'
-          # OF, nog simpeler en robuuster:
-          
+  
           dotnet ef database update \
             --project Server.csproj \
             --environment Test \
-            --startup-project Server.csproj
+            --verbosity Diagnostic 
+      
 
       # ----------------------------------------------------------------
       # Start API (Schema is ready)
