@@ -33,9 +33,16 @@ The `appsettings.json` and Docker container are configured to use the following 
 | **User ID** | `sa` |
 | **Password** | `Root1234!` |
 
+Once the database container is running:
+
+  Run the migrations:
+    ```bash
+    dotnet ef database update
+    ```
+
 ### Step 2: Run the API
 
-Once the database container is running, you can start the Web API.
+ You can start the Web API.
 
 1.  Restore the dependencies:
     ```bash
