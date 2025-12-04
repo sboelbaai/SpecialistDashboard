@@ -43,12 +43,22 @@ jobs:
           echo $! > api.pid
           sleep 3 
           
-          # ** FIX: Correctie van de IP-adres typefout (127.0.0.0.1 -> 127.0.0.1) **
           API_URL="http://127.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
           
           echo "API process started at $API_URL"
           tail -n 20 api.log || true
+
+      # ----------------------------------------------------------------
+      # NIEUW: LOG INSPECTIE STAP
+      # ----------------------------------------------------------------
+      - name: Inspect DB Migration and Startup Log
+        if: always() # Toon deze log altijd
+        run: |
+          echo "--- COMPLETE API STARTUP LOG DUMP (api.log) ---"
+          # Print de volledige loginhoud inclusief de output van db.Database.Migrate()
+          cat api.log 
+          echo "------------------------------------------------"
 
       # ----------------------------------------------------------------
       # Health Check (Wait for DB + Swagger readiness)
@@ -72,7 +82,7 @@ jobs:
           exit 1
           
       # ----------------------------------------------------------------
-      # Schemathesis Setup & Run (Ongewijzigd)
+      # Schemathesis Setup 
       # ----------------------------------------------------------------
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -96,7 +106,7 @@ jobs:
             || true
 
       # ----------------------------------------------------------------
-      # Reporting & Notifications (Ongewijzigd)
+      # Reporting & Notifications 
       # ----------------------------------------------------------------
       - name: Parse Schemathesis Report
         id: parse_report
@@ -287,7 +297,7 @@ jobs:
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
-      #  Cleanup (Ongewijzigd)
+      #  Cleanup 
       # ----------------------------------------------------------------
       - name: Stop API
         if: always()
