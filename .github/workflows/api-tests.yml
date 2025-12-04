@@ -33,14 +33,14 @@ jobs:
       # ----------------------------------------------------------------
       # Apply DB Migrations (CLI control)
       # ----------------------------------------------------------------
-      - name: Apply DB Migrations to SQLite 
-        run: |
-          echo "Applying migrations to test.db using dotnet ef..."
+      # - name: Apply DB Migrations to SQLite 
+      #   run: |
+      #     echo "Applying migrations to test.db using dotnet ef..."
   
-          dotnet ef database update \
-            --project Server.csproj \
-            --environment Test \
-            --verbosity Diagnostic 
+      #     dotnet ef database update \
+      #       --project Server.csproj \
+      #       --environment Test \
+      #       --verbosity Diagnostic 
       
 
       # ----------------------------------------------------------------
