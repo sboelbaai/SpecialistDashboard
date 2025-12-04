@@ -54,8 +54,6 @@ Once the database container is running:
     dotnet run
     ```
 
-The API will automatically apply migrations to create the `DZH` database on startup.
-
 ## 📚 API Documentation
 
 Once the application is running, you can view the Swagger UI to test the endpoints:
