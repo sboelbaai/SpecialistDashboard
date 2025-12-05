@@ -22,6 +22,7 @@ public class WeatherForecastController : ControllerBase
     public IEnumerable<WeatherForecast> Get()
     {
         // === REPORT COMMENT START ===
+        // TEST_CASE: DZH-81-TC1
         // DESCRIPTION: Retrieves a random list of five daily weather forecasts for display.
         // EXPECTED_OUTCOME: Successful status code (200) and response body adhering to the WeatherForecast schema (Contract Test).
         // TEST_FILE: Controllers/WeatherForecastController.cs
