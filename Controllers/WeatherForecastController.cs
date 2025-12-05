@@ -26,6 +26,7 @@ public class WeatherForecastController : ControllerBase
         // DESCRIPTION: Retrieves a random list of five daily weather forecasts for display.
         // EXPECTED_OUTCOME: Successful status code (200) and response body adhering to the WeatherForecast schema (Contract Test).
         // TEST_FILE: Controllers/WeatherForecastController.cs
+        // URL: /weather
         // === REPORT COMMENT END ===
         return Enumerable.Range(1, 5).Select(index => new WeatherForecast
         {
