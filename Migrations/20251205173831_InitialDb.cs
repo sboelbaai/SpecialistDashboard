@@ -50,6 +50,7 @@ namespace Server.Migrations
                     Infix = table.Column<string>(type: "nvarchar(20)", nullable: true),
                     LastName = table.Column<string>(type: "nvarchar(50)", nullable: false),
                     Street = table.Column<string>(type: "nvarchar(100)", nullable: true),
+                    HouseNumber = table.Column<string>(type: "nvarchar(10)", nullable: true),
                     City = table.Column<string>(type: "nvarchar(50)", nullable: true),
                     ZipCode = table.Column<string>(type: "nvarchar(20)", nullable: true),
                     Email = table.Column<string>(type: "nvarchar(100)", nullable: false),

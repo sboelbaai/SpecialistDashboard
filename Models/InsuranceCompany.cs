@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace Server.Models
 {
@@ -9,5 +10,7 @@ namespace Server.Models
         public string? Name { get; set; }
 
         public ICollection<Appointment>? Appointments { get; set; }
+        [JsonIgnore]
+        public ICollection<Patient>? Patients { get; set; }
     }
 }

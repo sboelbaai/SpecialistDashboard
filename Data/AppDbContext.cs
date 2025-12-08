@@ -73,6 +73,11 @@ namespace Server.Data
                      .WithMany(gp => gp.Patients)
                      .HasForeignKey(p => p.GeneralPractitionerId)
                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(p => p.InsuranceCompany)
+                      .WithMany(ic => ic.Patients)
+                      .HasForeignKey(p => p.InsuranceCompanyId)
+                      .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<RefreshToken>(entity =>
@@ -240,6 +245,7 @@ namespace Server.Data
                 entity.Property(u => u.Infix).HasColumnType("nvarchar(20)");
                 entity.Property(u => u.LastName).HasColumnType("nvarchar(50)").IsRequired();
                 entity.Property(u => u.Street).HasColumnType("nvarchar(100)");
+                entity.Property(u => u.HouseNumber).HasColumnType("nvarchar(10)");
                 entity.Property(u => u.City).HasColumnType("nvarchar(50)");
                 entity.Property(u => u.ZipCode).HasColumnType("nvarchar(20)");
                 entity.Property(u => u.Email).HasColumnType("nvarchar(100)").IsRequired();

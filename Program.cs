@@ -1,10 +1,14 @@
-using Microsoft.EntityFrameworkCore;
-using Server.Data;
-using Microsoft.OpenApi.Models;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Data.Sqlite; // New namespace for SqliteConnection
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using Server.Data;
+using Server.Extensions;
+using Server.Services;
 using System.Data.Common; // New namespace for DbConnection
+using System.Text; // Needed for configuring MvcOptions
 using System.Text.Json.Serialization.Metadata; 
-using Microsoft.AspNetCore.Mvc; // Needed for configuring MvcOptions
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,6 +26,7 @@ builder.Services.AddControllers(options =>
     {
         textJsonOutputFormatter.SupportedMediaTypes.Clear();
         textJsonOutputFormatter.SupportedMediaTypes.Add("application/json");
+        textJsonOutputFormatter.SupportedMediaTypes.Add("application/problem+json");
     }
 })
 .AddJsonOptions(options =>
@@ -71,19 +76,43 @@ builder.Services.AddCors(options =>
               .AllowAnyMethod());
 });
 
+// JWT authentication setup
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var jwtKey = jwtSection.GetValue<string>("Key") ?? throw new InvalidOperationException("Jwt:Key is missing");
+var issuer = jwtSection.GetValue<string>("Issuer");
+var audience = jwtSection.GetValue<string>("Audience");
+
+var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = issuer,
+        ValidateAudience = true,
+        ValidAudience = audience,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = signingKey,
+        ValidateLifetime = true,
+    };
+});
+
+// Register application services
+builder.Services.AddScoped<TokenService>();
+builder.Services.AddSingleton<PasswordService>();
+
 // Built-in OpenAPI document
 builder.Services.AddOpenApi();
 
 // Add Swagger UI support
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
-{
-    c.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "DZH API",
-        Version = "v1"
-    });
-});
+builder.Services.AddSwaggerGenWithAuth();
 
 var app = builder.Build();
 
@@ -99,7 +128,11 @@ using (var scope = app.Services.CreateScope())
 app.UseCors("AllowVueClient");
 
 app.UseHttpsRedirection();
+
+// Authentication & Authorization middlewares
+app.UseAuthentication();
 app.UseAuthorization();
+
 app.MapControllers();
 
 // OpenAPI and Swagger
