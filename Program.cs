@@ -114,8 +114,24 @@ if (app.Environment.IsEnvironment("Test"))
         }
     }
 }
+else
+{
+    using (var scope = app.Services.CreateScope())
+    {
+        var services = scope.ServiceProvider;
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        var db = services.GetRequiredService<AppDbContext>();
+        var env = services.GetRequiredService<IWebHostEnvironment>();
 
+        var seedFlag = Environment.GetEnvironmentVariable("SEED_GP_DEMO");
+        var argsFlag = args?.Contains("--seed-gp-demo") ?? false;
 
+        if (env.IsDevelopment() || seedFlag == "true" || argsFlag)
+        {
+            await GeneralPractitionerDemoSeeder.SeedAsync(db, logger);
+        }
+    }
+}
 
 // ----------------------------------------------------
 // PIPELINE

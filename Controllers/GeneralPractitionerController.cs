@@ -21,10 +21,10 @@ public class GeneralPractitionerController : ControllerBase
 
     [HttpGet("recent-dossier-requests", Name = "GetRecentDossierRequests")]
     [Produces("application/json")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<HealthRecord>))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<IEnumerable<HealthRecord>>> GetRecentDossierRequests()
+    public async Task<ActionResult> GetRecentDossierRequests()
     {
         // === REPORT COMMENT START ===
         // DESCRIPTION: Retrieves the 5 most recent health record access requests ordered by permission date.
@@ -44,6 +44,26 @@ public class GeneralPractitionerController : ControllerBase
                 .ThenInclude(gp => gp.User)
             .OrderByDescending(hr => hr.PermissionGivenAt)
             .Take(5)
+            .Select(hr => new {
+                healthRecordId = hr.HealthRecordId,
+                content = hr.Content,
+                permissionGivenAt = hr.PermissionGivenAt,
+                patient = new {
+                    user = new {
+                        name = (hr.Patient.User.FirstName + (string.IsNullOrEmpty(hr.Patient.User.Infix) ? " " : " " + hr.Patient.User.Infix + " ") + hr.Patient.User.LastName).Trim()
+                    }
+                },
+                specialist = new {
+                    user = new {
+                        name = (hr.Specialist.User.FirstName + (string.IsNullOrEmpty(hr.Specialist.User.Infix) ? " " : " " + hr.Specialist.User.Infix + " ") + hr.Specialist.User.LastName).Trim()
+                    }
+                },
+                generalPractitioner = new {
+                    user = new {
+                        name = (hr.GeneralPractitioner.User.FirstName + (string.IsNullOrEmpty(hr.GeneralPractitioner.User.Infix) ? " " : " " + hr.GeneralPractitioner.User.Infix + " ") + hr.GeneralPractitioner.User.LastName).Trim()
+                    }
+                }
+            })
             .ToListAsync();
 
         if (recentRequests.Count == 0)
@@ -51,7 +71,7 @@ public class GeneralPractitionerController : ControllerBase
             return NoContent(); // 204 when no recent dossier requests
         }
 
-        return Ok(recentRequests); // 200 with data
+        return Ok(recentRequests); // 200 with flattened data
     }
 
     [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
