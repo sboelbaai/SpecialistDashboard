@@ -1,0 +1,112 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Server.Data;
+using Server.Models;
+
+namespace Server.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class GeneralPractitionerController : ControllerBase
+{
+    private readonly AppDbContext _context;
+    private readonly ILogger<GeneralPractitionerController> _logger;
+
+    public GeneralPractitionerController(AppDbContext context, ILogger<GeneralPractitionerController> logger)
+    {
+        _context = context;
+        _logger = logger;
+    }
+
+    [HttpGet("recent-dossier-requests", Name = "GetRecentDossierRequests")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<HealthRecord>))]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<IEnumerable<HealthRecord>>> GetRecentDossierRequests()
+    {
+        // === REPORT COMMENT START ===
+        // DESCRIPTION: Retrieves the 5 most recent health record access requests ordered by permission date.
+        // EXPECTED_OUTCOME:
+        //   - 200 OK: Up to 5 HealthRecord objects including Patient, Specialist, and GeneralPractitioner details
+        //   - 204 No Content: No recent dossier requests available
+        //   - 500 Error: Unexpected server error
+        // TEST_FILE: Controllers/GeneralPractitionerController.cs
+        // === REPORT COMMENT END ===
+        
+        var recentRequests = await _context.HealthRecords
+            .Include(hr => hr.Patient)
+                .ThenInclude(p => p.User)
+            .Include(hr => hr.Specialist)
+                .ThenInclude(s => s.User)
+            .Include(hr => hr.GeneralPractitioner)
+                .ThenInclude(gp => gp.User)
+            .OrderByDescending(hr => hr.PermissionGivenAt)
+            .Take(5)
+            .ToListAsync();
+
+        if (recentRequests.Count == 0)
+        {
+            return NoContent(); // 204 when no recent dossier requests
+        }
+
+        return Ok(recentRequests); // 200 with data
+    }
+
+    [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Appointment>))]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch([FromQuery] int? generalPractitionerId = null)
+    {
+        // === REPORT COMMENT START ===
+        // DESCRIPTION: Retrieves the 5 most recent completed research appointments (with results), filtered by General Practitioner.
+        // EXPECTED_OUTCOME:
+        //   - 200 OK: Up to 5 Appointment records including Patient, Specialist, Treatment, and Results
+        //   - 204 No Content: No completed research found for the given GP
+        //   - 401 Unauthorized: Missing required generalPractitionerId
+        //   - 404 Not Found: Provided generalPractitionerId does not exist
+        //   - 500 Error: Unexpected server error
+        // TEST_FILE: Controllers/GeneralPractitionerController.cs
+        // === REPORT COMMENT END ===
+        // Require GP id, return 401 if missing
+        if (!generalPractitionerId.HasValue)
+        {
+            return Unauthorized(new { message = "generalPractitionerId is required" });
+        }
+
+        // Validate GP id
+        var gpExists = await _context.GeneralPractitioners
+            .AnyAsync(gp => gp.GeneralPractitionerId == generalPractitionerId.Value);
+        if (!gpExists)
+        {
+            return NotFound(new { message = $"General Practitioner with id {generalPractitionerId.Value} not found." }); // 404 when GP doesn't exist
+        }
+
+        var query = _context.Appointments
+            .Include(a => a.Patient)
+                .ThenInclude(p => p.User)
+            .Include(a => a.Specialist)
+                .ThenInclude(s => s.User)
+            .Include(a => a.Treatment)
+            .Where(a => a.Results != null || a.Status == "Completed");
+
+        query = query.Where(a => a.Patient.GeneralPractitionerId == generalPractitionerId.Value);
+
+        var recentCompleted = await query
+            .OrderByDescending(a => a.ScheduledAt)
+            .Take(5)
+            .ToListAsync();
+
+        if (recentCompleted.Count == 0)
+        {
+            return NoContent(); // 204 when no completed research found
+        }
+
+        return Ok(recentCompleted); // 200 with data
+    }
+}

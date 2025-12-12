@@ -59,14 +59,15 @@ else
 // CORS SETUP
 // ----------------------------------------------------
 var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins")
-    .Get<string[]>() ?? Array.Empty<string>();
+    .Get<string[]>() ?? new [] { "http://localhost:5173", "http://localhost:4173" };
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowVueClient", policy =>
         policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
-              .AllowAnyMethod());
+              .AllowAnyMethod()
+              .AllowCredentials());
 });
 
 // ----------------------------------------------------
