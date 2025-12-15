@@ -10,15 +10,6 @@ namespace Server.Data
         {
             await db.Database.MigrateAsync();
 
-            // If there are already health records and completed appointments, skip
-            var hasHr = await db.HealthRecords.AnyAsync();
-            var hasAppt = await db.Appointments.AnyAsync(a => a.Results != null || a.Status == "Completed");
-            if (hasHr && hasAppt)
-            {
-                logger.LogInformation("GP demo seed skipped: data already present.");
-                return;
-            }
-
             // Ensure base entities exist
             var gpUser = await db.Users.FirstOrDefaultAsync(u => u.Role == "GeneralPractitioner")
                         ?? db.Users.Add(new User
@@ -62,22 +53,27 @@ namespace Server.Data
                           ?? db.Patients.Add(new Patient { UserId = patUser.UserId, GeneralPractitionerId = gp.GeneralPractitionerId }).Entity;
             await db.SaveChangesAsync();
 
-            // Ensure at least two patients for variety
+            // Ensure at least N patients for the GP (for referrals list)
+            var minPatients = 6;
             var gpPatientCount = await db.Patients.CountAsync(p => p.GeneralPractitionerId == gp.GeneralPractitionerId);
-            if (gpPatientCount < 2)
+            if (gpPatientCount < minPatients)
             {
-                var patUser2 = db.Users.Add(new User
+                for (int i = gpPatientCount; i < minPatients; i++)
                 {
-                    FirstName = "Jane",
-                    LastName = "DemoPat",
-                    Email = "jane.demo@dzh.nl",
-                    PasswordHash = "HASH",
-                    Role = "Patient"
-                }).Entity;
-                await db.SaveChangesAsync();
+                    var user = db.Users.Add(new User
+                    {
+                        FirstName = "Demo",
+                        LastName = $"Patient{i + 1}",
+                        Email = $"demo.patient{i + 1}@dzh.nl",
+                        PasswordHash = "HASH",
+                        Role = "Patient"
+                    }).Entity;
+                    await db.SaveChangesAsync();
 
-                db.Patients.Add(new Patient { UserId = patUser2.UserId, GeneralPractitionerId = gp.GeneralPractitionerId });
-                await db.SaveChangesAsync();
+                    db.Patients.Add(new Patient { UserId = user.UserId, GeneralPractitionerId = gp.GeneralPractitionerId });
+                    await db.SaveChangesAsync();
+                }
+                gpPatientCount = minPatients;
             }
 
             var insurance = await db.InsuranceCompanies.FirstOrDefaultAsync()

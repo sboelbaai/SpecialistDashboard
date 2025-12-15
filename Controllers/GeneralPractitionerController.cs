@@ -129,4 +129,121 @@ public class GeneralPractitionerController : ControllerBase
 
         return Ok(recentCompleted); // 200 with data
     }
+
+    [HttpGet("patients", Name = "GetGpPatients")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult> GetGpPatients([FromQuery] int? generalPractitionerId = null)
+    {
+        // Require GP id
+        if (!generalPractitionerId.HasValue)
+        {
+            return Unauthorized(new { message = "generalPractitionerId is required" });
+        }
+
+        // Validate GP id
+        var gpExists = await _context.GeneralPractitioners
+            .AnyAsync(gp => gp.GeneralPractitionerId == generalPractitionerId.Value);
+        if (!gpExists)
+        {
+            return NotFound(new { message = $"General Practitioner with id {generalPractitionerId.Value} not found." });
+        }
+
+        var patients = await _context.Patients
+            .Include(p => p.User)
+            .Where(p => p.GeneralPractitionerId == generalPractitionerId.Value)
+            .Select(p => new
+            {
+                patientId = p.PatientId,
+                name = (p.User.FirstName + (string.IsNullOrEmpty(p.User.Infix) ? " " : " " + p.User.Infix + " ") + p.User.LastName).Trim()
+            })
+            .OrderBy(p => p.name)
+            .ToListAsync();
+
+        if (patients.Count == 0)
+        {
+            return NoContent();
+        }
+
+        return Ok(patients);
+    }
+
+    [HttpGet("treatments", Name = "GetTreatments")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> GetTreatments()
+    {
+        var treatments = await _context.Treatments
+            .Select(t => new { treatmentId = t.TreatmentId, name = t.Name })
+            .OrderBy(t => t.name)
+            .ToListAsync();
+
+        if (treatments.Count == 0)
+        {
+            return NoContent();
+        }
+
+        return Ok(treatments);
+    }
+
+    public class CreateReferralRequest
+    {
+        public int GeneralPractitionerId { get; set; }
+        public int PatientId { get; set; }
+        public int TreatmentId { get; set; }
+    }
+
+    [HttpPost("referrals", Name = "CreateReferral")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> CreateReferral([FromBody] CreateReferralRequest request)
+    {
+        if (request.GeneralPractitionerId <= 0 || request.PatientId <= 0 || request.TreatmentId <= 0)
+        {
+            return BadRequest(new { message = "generalPractitionerId, patientId en treatmentId zijn verplicht" });
+        }
+
+        var gpExists = await _context.GeneralPractitioners.AnyAsync(gp => gp.GeneralPractitionerId == request.GeneralPractitionerId);
+        if (!gpExists)
+        {
+            return NotFound(new { message = $"General Practitioner with id {request.GeneralPractitionerId} not found." });
+        }
+
+        var patient = await _context.Patients.FirstOrDefaultAsync(p => p.PatientId == request.PatientId && p.GeneralPractitionerId == request.GeneralPractitionerId);
+        if (patient == null)
+        {
+            return NotFound(new { message = $"Patient {request.PatientId} niet gekoppeld aan huisarts {request.GeneralPractitionerId}." });
+        }
+
+        var treatment = await _context.Treatments.FirstOrDefaultAsync(t => t.TreatmentId == request.TreatmentId);
+        if (treatment == null)
+        {
+            return NotFound(new { message = $"Treatment {request.TreatmentId} niet gevonden." });
+        }
+
+        var referral = new Referral
+        {
+            GeneralPractitionerId = request.GeneralPractitionerId,
+            PatientId = request.PatientId,
+            TreatmentId = request.TreatmentId
+        };
+
+        _context.Referrals.Add(referral);
+        await _context.SaveChangesAsync();
+
+        return CreatedAtRoute("CreateReferral", new { id = referral.ReferralId }, new
+        {
+            referralId = referral.ReferralId,
+            generalPractitionerId = referral.GeneralPractitionerId,
+            patientId = referral.PatientId,
+            treatmentId = referral.TreatmentId
+        });
+    }
 }
