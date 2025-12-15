@@ -43,7 +43,6 @@ public class GeneralPractitionerController : ControllerBase
             .Include(hr => hr.GeneralPractitioner)
                 .ThenInclude(gp => gp.User)
             .OrderByDescending(hr => hr.PermissionGivenAt)
-            .Take(5)
             .Select(hr => new {
                 healthRecordId = hr.HealthRecordId,
                 content = hr.Content,
@@ -119,7 +118,6 @@ public class GeneralPractitionerController : ControllerBase
 
         var recentCompleted = await query
             .OrderByDescending(a => a.ScheduledAt)
-            .Take(5)
             .ToListAsync();
 
         if (recentCompleted.Count == 0)
@@ -129,4 +127,60 @@ public class GeneralPractitionerController : ControllerBase
 
         return Ok(recentCompleted); // 200 with data
     }
-}
+
+    [HttpGet("approved-research-results", Name = "GetApprovedResearchResults")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult> GetApprovedResearchResults()
+    {
+        // === REPORT COMMENT START ===
+        // DESCRIPTION: Retrieves research results where permission has been given (PermissionGivenAt is not null).
+        // EXPECTED_OUTCOME:
+        //   - 200 OK: List of Appointments with approved results
+        //   - 204 No Content: No approved research results found
+        //   - 500 Error: Unexpected server error
+        // TEST_FILE: Controllers/GeneralPractitionerController.cs
+        // === REPORT COMMENT END ===
+        
+        var approvedResults = await _context.AppointmentResultPermissions
+            .Where(arp => arp.PermissionGivenAt != null)
+            .Include(arp => arp.Appointment)
+                .ThenInclude(a => a.Patient)
+                    .ThenInclude(p => p.User)
+            .Include(arp => arp.Appointment)
+                .ThenInclude(a => a.Specialist)
+                    .ThenInclude(s => s.User)
+            .Include(arp => arp.Appointment)
+                .ThenInclude(a => a.Treatment)
+            .Select(arp => new {
+                appointmentId = arp.Appointment.AppointmentId,
+                permissionGivenAt = arp.PermissionGivenAt,
+                patient = new {
+                    user = new {
+                        name = (arp.Appointment.Patient.User.FirstName + (string.IsNullOrEmpty(arp.Appointment.Patient.User.Infix) ? " " : " " + arp.Appointment.Patient.User.Infix + " ") + arp.Appointment.Patient.User.LastName).Trim()
+                    }
+                },
+                specialist = new {
+                    user = new {
+                        name = (arp.Appointment.Specialist.User.FirstName + (string.IsNullOrEmpty(arp.Appointment.Specialist.User.Infix) ? " " : " " + arp.Appointment.Specialist.User.Infix + " ") + arp.Appointment.Specialist.User.LastName).Trim()
+                    }
+                },
+                treatment = new {
+                    name = arp.Appointment.Treatment.Name
+                },
+                results = arp.Appointment.Results,
+                scheduledAt = arp.Appointment.ScheduledAt
+            })
+            .OrderByDescending(a => a.scheduledAt)
+            .ToListAsync();
+
+        if (approvedResults.Count == 0)
+        {
+            return NoContent(); // 204 when no approved results
+        }
+
+            return Ok(approvedResults); // 200 with approved results
+        }
+    }
