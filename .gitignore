@@ -4,3 +4,4 @@ obj/
 *.nuget.cache
 *.dgspec.json
 
+.hypothesis/
