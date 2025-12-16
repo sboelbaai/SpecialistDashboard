@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Server.Data;
 using Server.Models;
 using Server.Services;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Server.Controllers
 {
@@ -28,13 +29,25 @@ namespace Server.Controllers
         // EXPECTED_OUTCOME: Successful status code (201).
         // TEST_FILE: Controllers/AuthController.cs
         // === REPORT COMMENT END ===
+
+
+        /// <summary>
+        /// Registers a new patient user.
+        /// </summary>
+        
         [HttpPost("RegisterPatient")]
+        [AllowAnonymous]
+        [Consumes("application/json")]
+        [Produces("application/json")]
+        [ProducesResponseType(StatusCodes.Status201Created)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> RegisterPatient(PatientRegisterRequest req)
         {
             if (await _db.Users.AnyAsync(u => u.Email == req.Email))
                 return Conflict(new { message = "Email already registered" });
-            
-            // // Validate required fields
+
+            // Validate required fields
             if (string.IsNullOrWhiteSpace(req.Email) ||
                 string.IsNullOrWhiteSpace(req.FirstName) ||
                 string.IsNullOrWhiteSpace(req.LastName) ||
@@ -48,89 +61,77 @@ namespace Server.Controllers
             {
                 return BadRequest(new { message = "Alle verplichte velden moeten ingevuld worden." });
             }
-            
-            if (req.DateOfBirth >= DateOnly.FromDateTime(DateTime.UtcNow))
-            {
-                return BadRequest(new { message = "Geboortedatum mag niet in de toekomst liggen." });
-            }
-            
-            if (req.DateOfBirth?.Year < 1900)
-            {
-                return BadRequest(new { message = "Gebortejaar moet later zijn dan 1900." });
-            }
-            
-            if (!EmailRegex().IsMatch(req.Email))
-            {
-                return BadRequest(new { message = "Ongeldig email formaat." });
-            }
 
-            Console.WriteLine(req.PhoneNumber);
-            
+            if (req.DateOfBirth >= DateOnly.FromDateTime(DateTime.UtcNow))
+                return BadRequest(new { message = "Geboortedatum mag niet in de toekomst liggen." });
+
+            if (req.DateOfBirth.Year < 1900)
+                return BadRequest(new { message = "Gebortejaar moet later zijn dan 1900." });
+
+            if (!EmailRegex().IsMatch(req.Email))
+                return BadRequest(new { message = "Ongeldig email formaat." });
+
             if (!PhoneRegex().IsMatch(req.PhoneNumber))
-            {
-                return BadRequest(new { message = "Telefoonnummer mag alleen maar cijfers, '-' en ' ' bevatten." });
-            }
+                return BadRequest(new { message = "Telefoonnummer mag alleen maar cijfers, ' ', '-', en plus-tekens (+) bevatten." });
 
             if (req.PhoneNumber.Length > 20)
-            {
                 return BadRequest(new { message = "Telefoonnummer moet minder dan 21 karakters bevatten." });
-            }
-            
+
             var gp = await _db.GeneralPractitioners.FindAsync(req.GeneralPractitionerId);
             if (gp == null)
-            {
                 return BadRequest(new { message = "Huisarts bestaat niet." });
-            }
-            
+
             var insurance = await _db.InsuranceCompanies.FindAsync(req.InsuranceCompanyId);
             if (insurance == null)
-            {
                 return BadRequest(new { message = "Zorgverzekering bestaat niet." });
-            }
-            
-            await using var transaction = await _db.Database.BeginTransactionAsync();
 
-            try
+            // Use EF Core execution strategy to handle SQL Server retries
+            var strategy = _db.Database.CreateExecutionStrategy();
+
+            return await strategy.ExecuteAsync(async () =>
             {
-                var user = new User
+                await using var transaction = await _db.Database.BeginTransactionAsync();
+                try
                 {
-                    Email = req.Email,
-                    FirstName = req.FirstName,
-                    Infix = string.IsNullOrWhiteSpace(req.Infix) ? null : req.Infix,
-                    LastName = req.LastName,
-                    Street = req.Street,
-                    HouseNumber = req.HouseNumber,
-                    City = req.City,
-                    ZipCode = req.ZipCode,
-                    DateOfBirth = req.DateOfBirth,
-                    PhoneNumber = req.PhoneNumber,
-                    PasswordHash = _passwordService.HashPassword(req.Password),
-                    Role = "Patient"
-                };
+                    var user = new User
+                    {
+                        Email = req.Email,
+                        FirstName = req.FirstName,
+                        Infix = string.IsNullOrWhiteSpace(req.Infix) ? null : req.Infix,
+                        LastName = req.LastName,
+                        Street = req.Street,
+                        HouseNumber = req.HouseNumber,
+                        City = req.City,
+                        ZipCode = req.ZipCode,
+                        DateOfBirth = req.DateOfBirth,
+                        PhoneNumber = req.PhoneNumber,
+                        PasswordHash = _passwordService.HashPassword(req.Password),
+                        Role = "Patient"
+                    };
 
-                _db.Users.Add(user);
-                await _db.SaveChangesAsync();
+                    _db.Users.Add(user);
+                    await _db.SaveChangesAsync();
 
-                var patient = new Patient
+                    var patient = new Patient
+                    {
+                        UserId = user.UserId,
+                        GeneralPractitionerId = req.GeneralPractitionerId,
+                        InsuranceCompanyId = req.InsuranceCompanyId
+                    };
+
+                    _db.Patients.Add(patient);
+                    await _db.SaveChangesAsync();
+
+                    await transaction.CommitAsync();
+
+                    return CreatedAtAction(nameof(RegisterPatient), new { id = patient.PatientId }, patient);
+                }
+                catch (Exception)
                 {
-                    UserId = user.UserId,
-                    GeneralPractitionerId = req.GeneralPractitionerId,
-                    InsuranceCompanyId = req.InsuranceCompanyId
-                };
-
-                _db.Set<Patient>().Add(patient);
-
-                await _db.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                return CreatedAtAction(nameof(RegisterPatient), new { id = patient.PatientId }, patient);
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                return StatusCode(StatusCodes.Status500InternalServerError, "Internal server error");
-            }
-
+                    await transaction.RollbackAsync();
+                    throw;
+                }
+            });
         }
 
         // POST: api/Auth/login
@@ -139,7 +140,15 @@ namespace Server.Controllers
         // EXPECTED_OUTCOME: Successful status code (200) with a new TokenResponse.
         // TEST_FILE: Controllers/AuthController.cs
         // === REPORT COMMENT END ===
+
+        /// <summary>
+        /// Logs in a user by checking their email and password.
+        /// </summary>
         [HttpPost("login")]
+        [AllowAnonymous]
+        [Produces("application/json")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> Login(LoginRequest req)
         {
             var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == req.Email);
@@ -163,6 +172,7 @@ namespace Server.Controllers
 
             return Ok(resp);
         }
+
 
         // POST: api/Auth/refresh
         // === REPORT COMMENT START ===
@@ -227,8 +237,8 @@ namespace Server.Controllers
 
         [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
         private static partial Regex EmailRegex();
-        
-        [GeneratedRegex(@"^\+[\d\ \-]*$")]
+
+        [GeneratedRegex(@"^\+?[\d\ \-]*$")]
         private static partial Regex PhoneRegex();
     }
 }

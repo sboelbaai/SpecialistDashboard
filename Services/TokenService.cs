@@ -24,7 +24,7 @@ namespace Server.Services
         public string GenerateAccessToken(User user)
         {
             var jwtSection = _config.GetSection("Jwt");
-            var key = jwtSection.GetValue<string>("Key");
+            var key = jwtSection.GetValue<string>("Key") ?? throw new InvalidOperationException("JWT Key is missing in configuration");
             var issuer = jwtSection.GetValue<string>("Issuer");
             var audience = jwtSection.GetValue<string>("Audience");
             var expireMinutes = jwtSection.GetValue<int?>("ExpireMinutes") ?? 60;

@@ -13,7 +13,7 @@ namespace Server.Models
         public int UserId { get; set; }
 
         // Navigation Properties
-        public User User { get; set; }
+        public User? User { get; set; }
         public ICollection<SpecialistTreatment>? SpecialistTreatments { get; set; }
         public ICollection<Appointment>? Appointments { get; set; }
         public ICollection<HealthRecord>? HealthRecords { get; set; }

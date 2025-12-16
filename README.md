@@ -33,9 +33,21 @@ The `appsettings.json` and Docker container are configured to use the following 
 | **User ID** | `sa` |
 | **Password** | `Root1234!` |
 
+Once the database container is running:
+
+1.  Run the migrations:
+    ```bash
+    dotnet ef database update
+    ```
+
+2. Run the seeders:
+   ```bash
+    dotnet run -- --seed
+    ```
+
 ### Step 2: Run the API
 
-Once the database container is running, you can start the Web API.
+ You can start the Web API.
 
 1.  Restore the dependencies:
     ```bash
@@ -47,11 +59,8 @@ Once the database container is running, you can start the Web API.
     dotnet run
     ```
 
-The API will automatically apply migrations to create the `DZH` database on startup.
-
 ## 📚 API Documentation
 
 Once the application is running, you can view the Swagger UI to test the endpoints:
 
 * **Swagger UI:** `https://localhost:<YOUR_PORT>/swagger`
-
