@@ -40,11 +40,14 @@ Once the database container is running:
     dotnet ef database update
     ```
 
+<<<<<<< HEAD
 2. Run the seeders:
    ```bash
     dotnet run -- --seed
     ```
 
+=======
+>>>>>>> 8a1098f43ded4d71e1a590bfacee2d5ccac28632
 ### Step 2: Run the API
 
  You can start the Web API.

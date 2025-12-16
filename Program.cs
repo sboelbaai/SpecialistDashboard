@@ -50,7 +50,6 @@ builder.Services.AddControllers(options =>
 if (builder.Environment.IsEnvironment("Test"))
 {
     Console.WriteLine("--- Using SQLite File Database for Testing ---");
-
     var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
     var connectionString = $"Data Source={sqlitePath}";
 
