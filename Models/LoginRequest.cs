@@ -10,7 +10,7 @@ namespace Server.Models
 
         [Required]
         [SwaggerSchema(Description = "Voorbeeld: test@example.com")]
-        [DefaultValue("test")]
+        [DefaultValue("test@example.com")]
         public string Email { get; set; } = null!;
 
         [Required]
