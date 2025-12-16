@@ -1,4 +1,4 @@
-name: API Tests (Schemathesis)
+name: API Tests (Newman)
 
 on:
   push:
@@ -8,10 +8,6 @@ on:
 jobs:
   test-api:
     runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: .
 
     steps:
       # ----------------------------------------------------------------
@@ -31,176 +27,133 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------------------
-      # Apply DB Migrations (CLI control)
+      # Start API
       # ----------------------------------------------------------------
-      # - name: Apply DB Migrations to SQLite 
-      #   run: |
-      #     echo "Applying migrations to test.db using dotnet ef..."
-  
-      #     dotnet ef database update \
-      #       --project Server.csproj \
-      #       --environment Test \
-      #       --verbosity Diagnostic 
-      
-
-      # ----------------------------------------------------------------
-      # Start API (Schema is ready)
-      # ----------------------------------------------------------------
-      - name: Start API (Schema is ready) 
+      - name: Start API
         env:
-          ASPNETCORE_ENVIRONMENT: Test  # API gebruikt SQLite connectiestring
-          ASPNETCORE_URLS: http://0.0.0.0:5000 
+          ASPNETCORE_ENVIRONMENT: Test
+          ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
           echo "Starting API..."
-          # Start de API zonder dat deze de migratie zelf uitvoert in C#
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
-          sleep 3 
-          
+          sleep 3
+
           API_URL="http://127.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
-          
-          echo "API process started at $API_URL"
           tail -n 20 api.log || true
 
       # ----------------------------------------------------------------
-      # Health Check (Wait for API readiness)
+      # Health Check
       # ----------------------------------------------------------------
-      - name: Wait for API and DB Readiness
+      - name: Wait for API readiness
         run: |
-          echo "Waiting for API to respond (DB already migrated)..."
           TARGET_URL="$API_URL/swagger/v1/swagger.json"
-          
           for i in {1..60}; do
             if curl -s "$TARGET_URL" >/dev/null; then
-              echo "✅ API READY! Startup time: ${i} seconds"
-              
-              # DUMP DE VOLLEDIGE LOG BIJ SUCCES
-              echo "--- COMPLETE API STARTUP LOG DUMP (SUCCESS) ---"
-              cat api.log 
-              echo "------------------------------------------------"
-              
+              echo "✅ API READY in $i seconds"
               exit 0
             fi
-            echo -ne "API not ready ($i/60)...\r" 
+            echo "Waiting for API ($i/60)..."
             sleep 1
           done
-          echo "❌ API timeout! Could not reach $TARGET_URL"
-          
-          # DUMP DE LOG BIJ EEN FOUT
-          echo "--- API LOG DUMP (FAILURE) ---"
+
+          echo "❌ API failed to start"
           tail -n 50 api.log
           exit 1
-          
+
       # ----------------------------------------------------------------
-      # Schemathesis Setup & Run 
+      # Newman Setup & Run
       # ----------------------------------------------------------------
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.x'
+          node-version: 20
 
-      - name: Install Schemathesis CLI and Reporter
+      - name: Install Newman
         run: |
-          pip install schemathesis pytest-html pandas openpyxl
+          npm install -g newman newman-reporter-junitfull
 
-      - name: Run Schemathesis Contract Tests
-        id: schemathesis_test
+      - name: Run Postman Collection (Newman)
+        id: newman_test
         run: |
-          echo "Running OpenAPI contract tests against live API..."
-          schemathesis run \
-            "$API_URL/swagger/v1/swagger.json" \
-            --checks all \
-            --header "Accept: application/json" \
-            --report junit \
-            --report-junit-path schemathesis-report.xml \
+          newman run postman/DZH_API.postman_collection.json \
+            --environment postman/Test.postman_environment.json \
+            --env-var baseUrl=$API_URL \
+            --reporters cli,junitfull \
+            --reporter-junitfull-export newman-report.xml \
             || true
 
       # ----------------------------------------------------------------
-      # Reporting & Notifications 
+      # Parse Newman Report
       # ----------------------------------------------------------------
-      - name: Parse Schemathesis Report
+      - name: Parse Newman Report
         id: parse_report
         run: |
           python3 << 'EOF'
           import xml.etree.ElementTree as ET
           import os
 
-          report_file = 'schemathesis-report.xml'
-          github_output = os.environ.get('GITHUB_OUTPUT')
+          report = "newman-report.xml"
+          output = os.environ["GITHUB_OUTPUT"]
 
-          def set_output(name, value):
-              with open(github_output, 'a') as fh:
-                  fh.write(f"{name}={value}\n")
+          def set_output(k, v):
+              with open(output, "a") as f:
+                  f.write(f"{k}={v}\n")
 
-          if not os.path.exists(report_file):
-              set_output("passed", "N/A (Report missing)")
-              set_output("failed", "Tests did not run or report failed to generate. Check previous step logs.")
+          if not os.path.exists(report):
+              set_output("passed", "N/A")
+              set_output("failed", "No report generated")
               exit(0)
 
-          try:
-              tree = ET.parse(report_file)
-              root = tree.getroot()
+          tree = ET.parse(report)
+          root = tree.getroot()
 
-              passed = []
-              failed = []
+          passed, failed = [], []
 
-              for testcase in root.iter('testcase'):
-                  name = testcase.attrib.get('name', 'unknown')
-                  
-                  if testcase.find('failure') is None and testcase.find('error') is None:
-                      passed.append(name)
-                  else:
-                      failed.append(name)
+          for tc in root.iter("testcase"):
+              name = tc.attrib.get("name", "unknown")
+              if tc.find("failure") is None:
+                  passed.append(name)
+              else:
+                  failed.append(name)
 
-              passed_short = passed[:15]
-              # We use \\n because we want the literal text "\n" to be passed to Discord
-              # (Discord interprets \n as a newline)
-              passed_msg = "\\n".join([f"**✅ {p}**" for p in passed_short]) 
-              if len(passed) > 15:
-                  passed_msg += f"\\n... and {len(passed) - 15} more"
-              elif not passed_msg:
-                  passed_msg = "None"
-
-              failed_msg = "\\n".join([f"**❌ {f}**" for f in failed]) 
-              if not failed_msg:
-                  failed_msg = "None 🎉"
-
-              set_output("passed", passed_msg)
-              set_output("failed", failed_msg)
-
-          except Exception as e:
-              set_output("passed", "Error parsing report")
-              set_output("failed", str(e))
+          set_output(
+              "passed",
+              "\\n".join(f"✅ {p}" for p in passed[:15]) or "None"
+          )
+          set_output(
+              "failed",
+              "\\n".join(f"❌ {f}" for f in failed) or "None 🎉"
+          )
           EOF
 
+      # ----------------------------------------------------------------
+      # Discord Notification
+      # ----------------------------------------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
         with:
           webhook: ${{ secrets.DISCORD_WEBHOOK }}
           status: ${{ job.status }}
-          title: "DZH API Contract Tests (${{ github.ref_name }})"
+          title: "DZH API Tests (${{ github.ref_name }})"
           description: |
-            Test run completed for commit **${{ github.sha }}**.
-
-            **PASSED Endpoints:**
+            **PASSED:**
             ${{ steps.parse_report.outputs.passed }}
 
-            **FAILED Endpoints:**
+            **FAILED:**
             ${{ steps.parse_report.outputs.failed }}
 
-            [View Run Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          image: ${{ job.status == 'success' && 'https://placehold.co/100x100/18A30C/ffffff?text=PASS' || 'https://placehold.co/100x100/A30C18/ffffff?text=FAIL' }}
+            [View Run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
-      #  Cleanup 
+      # Cleanup
       # ----------------------------------------------------------------
       - name: Stop API
         if: always()
         run: |
-          echo "--- API LOG END ---"
           tail -n 200 api.log || true
           if [ -f api.pid ]; then
             kill $(cat api.pid) || true
