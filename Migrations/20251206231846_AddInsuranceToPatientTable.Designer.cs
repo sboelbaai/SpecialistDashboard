@@ -12,8 +12,8 @@ using Server.Data;
 namespace Server.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20251202170819_InitialDb")]
-    partial class InitialDb
+    [Migration("20251206231846_AddInsuranceToPatientTable")]
+    partial class AddInsuranceToPatientTable
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -284,12 +284,17 @@ namespace Server.Migrations
                     b.Property<int>("GeneralPractitionerId")
                         .HasColumnType("int");
 
+                    b.Property<int>("InsuranceCompanyId")
+                        .HasColumnType("int");
+
                     b.Property<int>("UserId")
                         .HasColumnType("int");
 
                     b.HasKey("PatientId");
 
                     b.HasIndex("GeneralPractitionerId");
+
+                    b.HasIndex("InsuranceCompanyId");
 
                     b.HasIndex("UserId");
 
@@ -434,6 +439,9 @@ namespace Server.Migrations
                     b.Property<string>("FirstName")
                         .IsRequired()
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("HouseNumber")
+                        .HasColumnType("nvarchar(10)");
 
                     b.Property<string>("Infix")
                         .HasColumnType("nvarchar(20)");
@@ -622,6 +630,12 @@ namespace Server.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Server.Models.InsuranceCompany", "InsuranceCompany")
+                        .WithMany("Patients")
+                        .HasForeignKey("InsuranceCompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Server.Models.User", "User")
                         .WithMany("Patients")
                         .HasForeignKey("UserId")
@@ -629,6 +643,8 @@ namespace Server.Migrations
                         .IsRequired();
 
                     b.Navigation("GeneralPractitioner");
+
+                    b.Navigation("InsuranceCompany");
 
                     b.Navigation("User");
                 });
@@ -719,6 +735,8 @@ namespace Server.Migrations
             modelBuilder.Entity("Server.Models.InsuranceCompany", b =>
                 {
                     b.Navigation("Appointments");
+
+                    b.Navigation("Patients");
                 });
 
             modelBuilder.Entity("Server.Models.Patient", b =>
