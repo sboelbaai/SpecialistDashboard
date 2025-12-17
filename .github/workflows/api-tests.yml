@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       # ----------------------------------------------------------------
-      # Install .NET 9 SDK
+      # Setup .NET 9 SDK
       # ----------------------------------------------------------------
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
@@ -25,21 +25,12 @@ jobs:
           dotnet-version: 9.0.x
 
       # ----------------------------------------------------------------
-      # Install Node.js (for Newman)
+      # Setup Node.js
       # ----------------------------------------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v3
         with:
           node-version: 20
-
-      # ----------------------------------------------------------------
-      # Install global tools
-      # ----------------------------------------------------------------
-      - name: Install dotnet-ef and Newman
-        run: |
-          dotnet tool install --global dotnet-ef
-          echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
-          npm install -g newman newman-reporter-junitfull
 
       # ----------------------------------------------------------------
       # Restore & Build API
@@ -50,6 +41,15 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------------------
+      # Setup local dotnet-ef tool
+      # ----------------------------------------------------------------
+      - name: Setup local dotnet-ef
+        run: |
+          dotnet new tool-manifest || true
+          dotnet tool install dotnet-ef --version 10.0.1
+          dotnet tool restore
+
+      # ----------------------------------------------------------------
       # Create & Migrate Test DB
       # ----------------------------------------------------------------
       - name: Create & Migrate Test DB
@@ -58,10 +58,10 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Creating and migrating Test DB..."
-          $HOME/.dotnet/tools/dotnet-ef database update --project Server.csproj --environment Test
+          dotnet tool run dotnet-ef database update --project Server.csproj --environment Test
 
       # ----------------------------------------------------------------
-      # Seed Test DB
+      # Run Seeder for Test DB
       # ----------------------------------------------------------------
       - name: Seed Test DB
         env:
@@ -118,7 +118,7 @@ jobs:
             || true
 
       # ----------------------------------------------------------------
-      # Parse Newman Report & set outputs
+      # Parse Newman Report & send Discord
       # ----------------------------------------------------------------
       - name: Parse Newman Report
         id: parse_report
@@ -128,45 +128,35 @@ jobs:
           import os
           report_file = 'newman-report.xml'
           github_output = os.environ.get('GITHUB_OUTPUT')
-
           def set_output(name, value):
               with open(github_output, 'a') as fh:
                   fh.write(f"{name}={value}\n")
-
           if not os.path.exists(report_file):
               set_output("passed", "N/A")
               set_output("failed", "Report missing")
               exit(0)
-
           tree = ET.parse(report_file)
           root = tree.getroot()
           passed, failed = [], []
-
           for testcase in root.iter('testcase'):
               name = testcase.attrib.get('name', 'unknown')
               if testcase.find('failure') is None:
                   passed.append(name)
               else:
                   failed.append(name)
-
           passed_short = passed[:15]
           passed_msg = "\\n".join([f'**✅ {p}**' for p in passed_short])
           if len(passed) > 15:
               passed_msg += f"\\n... and {len(passed) - 15} more"
           if not passed_msg:
               passed_msg = "None"
-
           failed_msg = "\\n".join([f'**❌ {f}**' for f in failed])
           if not failed_msg:
               failed_msg = "None 🎉"
-
           set_output("passed", passed_msg)
           set_output("failed", failed_msg)
           EOF
 
-      # ----------------------------------------------------------------
-      # Send Discord Notification
-      # ----------------------------------------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
@@ -183,7 +173,7 @@ jobs:
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
-      # Stop API & Cleanup Test DB
+      # Stop API & cleanup
       # ----------------------------------------------------------------
       - name: Stop API & cleanup
         if: always()
