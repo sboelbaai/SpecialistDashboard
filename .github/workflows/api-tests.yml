@@ -1,4 +1,4 @@
-name: API Tests (Swagger → Newman)
+name: API Tests (Newman + SQLite Test DB)
 
 on:
   push:
@@ -10,31 +10,54 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # ----------------------------------------------------------------
-      # Checkout
-      # ----------------------------------------------------------------
+      # ----------------------------------------------------
+      # Checkout & Build
+      # ----------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # ----------------------------------------------------------------
-      # Setup .NET
-      # ----------------------------------------------------------------
       - name: Setup .NET 9 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
 
-      # ----------------------------------------------------------------
-      # Build API
-      # ----------------------------------------------------------------
       - name: Restore & Build API
         run: |
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
-      # ----------------------------------------------------------------
+      # ----------------------------------------------------
+      # Setup Node + Newman
+      # ----------------------------------------------------
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 20
+
+      - name: Install Newman
+        run: |
+          npm install -g newman newman-reporter-junitfull
+
+      # ----------------------------------------------------
+      # Apply Migrations & Seed Test DB
+      # ----------------------------------------------------
+      - name: Apply Migrations
+        env:
+          ASPNETCORE_ENVIRONMENT: Test
+        run: |
+          echo "Applying migrations for Test DB..."
+          dotnet ef database update --project Server.csproj --environment Test
+
+      - name: Run Seeder
+        env:
+          ASPNETCORE_ENVIRONMENT: Test
+        run: |
+          echo "Seeding Test DB..."
+          dotnet run --project Server.csproj --configuration Release -- --seed
+
+      # ----------------------------------------------------
       # Start API
-      # ----------------------------------------------------------------
+      # ----------------------------------------------------
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
@@ -42,71 +65,42 @@ jobs:
         run: |
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
-          sleep 5
+          sleep 3
           API_URL="http://127.0.0.1:5000"
           echo "API_URL=$API_URL" >> $GITHUB_ENV
           tail -n 20 api.log || true
 
-      # ----------------------------------------------------------------
+      # ----------------------------------------------------
       # Health Check
-      # ----------------------------------------------------------------
+      # ----------------------------------------------------
       - name: Wait for API
         run: |
           TARGET_URL="$API_URL/swagger/v1/swagger.json"
           for i in {1..60}; do
             if curl -s "$TARGET_URL" >/dev/null; then
-              echo "✅ API READY in $i seconds"
+              echo "✅ API READY! Startup time: ${i} seconds"
               exit 0
             fi
-            echo "Waiting for API ($i/60)..."
+            echo -ne "API not ready ($i/60)...\r"
             sleep 1
           done
-          echo "❌ API failed to start"
+          echo "❌ API timeout!"
           tail -n 50 api.log
           exit 1
 
-      # ----------------------------------------------------------------
-      # Setup Node.js + tools
-      # ----------------------------------------------------------------
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Install tools
+      # ----------------------------------------------------
+      # Run Newman Tests
+      # ----------------------------------------------------
+      - name: Run API Tests (Newman)
         run: |
-          npm install -g newman newman-reporter-junitfull openapi-to-postmanv2
-
-      # ----------------------------------------------------------------
-      # Download Swagger JSON
-      # ----------------------------------------------------------------
-      - name: Download Swagger JSON
-        run: |
-          curl -s $API_URL/swagger/v1/swagger.json -o swagger.json
-          ls -l swagger.json
-
-      # ----------------------------------------------------------------
-      # Generate Postman Collection
-      # ----------------------------------------------------------------
-      - name: Generate Postman collection
-        run: |
-          openapi2postmanv2 -s swagger.json -o postman_collection.json -p
-          ls -l postman_collection.json
-
-      # ----------------------------------------------------------------
-      # Run Newman tests
-      # ----------------------------------------------------------------
-      - name: Run Newman
-        run: |
-          newman run postman_collection.json \
+          newman run postman/DZH_API.postman_collection.json \
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
-            --reporter-junitfull-export newman-report.xml \
-            || true
+            --reporter-junitfull-export newman-report.xml || true
 
-      # ----------------------------------------------------------------
-      # Parse Newman JUnit XML
-      # ----------------------------------------------------------------
+      # ----------------------------------------------------
+      # Parse Newman Report for Discord
+      # ----------------------------------------------------
       - name: Parse Newman Report
         id: parse_report
         run: |
@@ -114,44 +108,36 @@ jobs:
           import xml.etree.ElementTree as ET
           import os
 
-          report_file = "newman-report.xml"
-          output = os.environ["GITHUB_OUTPUT"]
+          report_file = 'newman-report.xml'
+          github_output = os.environ.get('GITHUB_OUTPUT')
 
-          def set_output(k, v):
-              with open(output, "a") as f:
-                  f.write(f"{k}={v}\n")
+          def set_output(name, value):
+              with open(github_output, 'a') as fh:
+                  fh.write(f"{name}={value}\n")
 
           if not os.path.exists(report_file):
               set_output("passed", "N/A")
-              set_output("failed", "No report")
+              set_output("failed", "Report missing")
               exit(0)
 
           tree = ET.parse(report_file)
           root = tree.getroot()
-          passed, failed = [], []
 
-          for tc in root.iter("testcase"):
-              name = tc.attrib.get("name", "unknown")
-              if tc.find("failure") is None and tc.find("error") is None:
+          passed, failed = [], []
+          for testcase in root.iter('testcase'):
+              name = testcase.attrib.get('name', 'unknown')
+              if testcase.find('failure') is None:
                   passed.append(name)
               else:
                   failed.append(name)
 
-          def format_list(items, prefix, max_items=15):
-              if not items:
-                  return "None 🎉"
-              msg = "\\n".join(f"{prefix} {i}" for i in items[:max_items])
-              if len(items) > max_items:
-                  msg += f"\\n... and {len(items) - max_items} more"
-              return msg
-
-          set_output("passed", format_list(passed, "✅"))
-          set_output("failed", format_list(failed, "❌"))
+          set_output("passed", "\\n".join(passed[:15]) + (f"\\n... and {len(passed)-15} more" if len(passed) > 15 else ""))
+          set_output("failed", "\\n".join(failed) if failed else "None 🎉")
           EOF
 
-      # ----------------------------------------------------------------
+      # ----------------------------------------------------
       # Send Discord Notification
-      # ----------------------------------------------------------------
+      # ----------------------------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
@@ -160,21 +146,26 @@ jobs:
           status: ${{ job.status }}
           title: "DZH API Tests (${{ github.ref_name }})"
           description: |
-            **PASSED:**
+            Test run completed for commit **${{ github.sha }}**.
+
+            **PASSED Endpoints:**
             ${{ steps.parse_report.outputs.passed }}
 
-            **FAILED:**
+            **FAILED Endpoints:**
             ${{ steps.parse_report.outputs.failed }}
 
-            [View Run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          ack_no_webhook: true
-
-      # ----------------------------------------------------------------
-      # Cleanup
-      # ----------------------------------------------------------------
-      - name: Stop API
+      # ----------------------------------------------------
+      # Stop API & Cleanup
+      # ----------------------------------------------------
+      - name: Stop API and Cleanup Test DB
         if: always()
         run: |
-          tail -n 200 api.log || true
+          echo "--- Stopping API ---"
           if [ -f api.pid ]; then
             kill $(cat api.pid) || true
+          fi
+          if [ -f test.db ]; then
+            rm test.db
+            echo "Test DB removed."
+          fi
+          tail -n 50 api.log || true

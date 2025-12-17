@@ -10,7 +10,7 @@ using System.Data.Common;
 using System.Text;
 
 // Add the Newtonsoft.Json using statement
-using Newtonsoft.Json; 
+using Newtonsoft.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,11 +36,11 @@ builder.Services.AddControllers(options =>
 .AddNewtonsoftJson(options =>
 {
     // this setting enforces strict schema validation for the request body (additionalProperties: false),
-    options.SerializerSettings.MissingMemberHandling = MissingMemberHandling.Error; 
-    
+    options.SerializerSettings.MissingMemberHandling = MissingMemberHandling.Error;
+
     // this line to prevent circular reference errors (the 500 error)**
     options.SerializerSettings.ReferenceLoopHandling = ReferenceLoopHandling.Ignore;
-    
+
 });
 
 
@@ -50,12 +50,15 @@ builder.Services.AddControllers(options =>
 if (builder.Environment.IsEnvironment("Test"))
 {
     Console.WriteLine("--- Using SQLite File Database for Testing ---");
-    var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
-    var connectionString = $"Data Source={sqlitePath}";
+
+    // Read connection string from appsettings.Test.json
+    var connectionString = builder.Configuration.GetConnectionString("AppDb")
+        ?? throw new InvalidOperationException("Connection string 'AppDb' missing in appsettings.Test.json");
 
     builder.Services.AddDbContext<AppDbContext>(options =>
         options.UseSqlite(connectionString));
 }
+
 else
 {
     builder.Services.AddDbContext<AppDbContext>(options =>
