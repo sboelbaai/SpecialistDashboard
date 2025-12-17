@@ -205,49 +205,49 @@ if (runSeeder)
     Environment.Exit(0);
 }
 
-// ----------------------------------------------------
-// TEST ENV MIGRATION + SEEDING
-// ----------------------------------------------------
-if (app.Environment.IsEnvironment("Test"))
-{
-    Console.WriteLine("--- Applying Migrations and Seeding Test DB ---");
+// // ----------------------------------------------------
+// // TEST ENV MIGRATION + SEEDING
+// // ----------------------------------------------------
+// if (app.Environment.IsEnvironment("Test"))
+// {
+//     Console.WriteLine("--- Applying Migrations and Seeding Test DB ---");
 
-    using (var scope = app.Services.CreateScope())
-    {
-        try
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var passwordService = scope.ServiceProvider.GetRequiredService<PasswordService>();
+//     using (var scope = app.Services.CreateScope())
+//     {
+//         try
+//         {
+//             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+//             var passwordService = scope.ServiceProvider.GetRequiredService<PasswordService>();
 
-            db.Database.Migrate();
-            DatabaseSeeder.SeedAll(db, passwordService);
+//             db.Database.Migrate();
+//             DatabaseSeeder.SeedAll(db, passwordService);
 
-            Console.WriteLine("Test DB ready.");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Test DB error: {ex.Message}");
-        }
-    }
-}
-else
-{
-    // using (var scope = app.Services.CreateScope())
-    // {
-    //     var services = scope.ServiceProvider;
-    //     var logger = services.GetRequiredService<ILogger<Program>>();
-    //     var db = services.GetRequiredService<AppDbContext>();
-    //     var env = services.GetRequiredService<IWebHostEnvironment>();
+//             Console.WriteLine("Test DB ready.");
+//         }
+//         catch (Exception ex)
+//         {
+//             Console.WriteLine($"Test DB error: {ex.Message}");
+//         }
+//     }
+// }
+// else
+// {
+//     using (var scope = app.Services.CreateScope())
+//     {
+//         var services = scope.ServiceProvider;
+//         var logger = services.GetRequiredService<ILogger<Program>>();
+//         var db = services.GetRequiredService<AppDbContext>();
+//         var env = services.GetRequiredService<IWebHostEnvironment>();
 
-    //     var seedFlag = Environment.GetEnvironmentVariable("SEED_GP_DEMO");
-    //     var argsFlag = args?.Contains("--seed-gp-demo") ?? false;
+//         var seedFlag = Environment.GetEnvironmentVariable("SEED_GP_DEMO");
+//         var argsFlag = args?.Contains("--seed-gp-demo") ?? false;
 
-    //     if (env.IsDevelopment() || seedFlag == "true" || argsFlag)
-    //     {
-    //         await GeneralPractitionerDemoSeeder.SeedAsync(db, logger);
-    //     }
-    // }
-}
+//         // if (env.IsDevelopment() || seedFlag == "true" || argsFlag)
+//         // {
+//         //     await GeneralPractitionerDemoSeeder.SeedAsync(db, logger);
+//         // }
+//     }
+// }
 // ----------------------------------------------------
 // MIDDLEWARE PIPELINE
 // ----------------------------------------------------

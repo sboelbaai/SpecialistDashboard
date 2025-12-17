@@ -10,7 +10,7 @@ namespace Server.Seeders
         {
             if (db.Users.Any()) return;
 
-            var users = new List<User>
+            var users = new List<User>  
             {
                 new User { Email = "gp1@example.com", FirstName = "Alice", LastName = "Smith", PasswordHash = passwordService.HashPassword("Gp123!"), Role = "GeneralPractitioner" },
                 new User { Email = "patient1@example.com", FirstName = "Bob", LastName = "Johnson", PasswordHash = passwordService.HashPassword("Patient123!"), Role = "Patient" },
