@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 
 namespace Server.Models
 {
@@ -14,7 +15,9 @@ namespace Server.Models
         public int UserId { get; set; }
 
         // Navigation Properties
+        [JsonIgnore]
         public User User { get; set; } = null!;
+        [JsonIgnore]
         public ICollection<Patient>? Patients { get; set; }
         public ICollection<Referral>? Referrals { get; set; }
         public ICollection<HealthRecord>? HealthRecords { get; set; }
