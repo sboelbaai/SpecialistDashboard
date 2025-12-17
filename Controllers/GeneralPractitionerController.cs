@@ -21,6 +21,7 @@ public class GeneralPractitionerController : ControllerBase
         _context = context;
         _logger = logger;
     }
+    
     // GET: api/Auth/GeneralPractitioner
     // === REPORT COMMENT START ===
     // DESCRIPTION: Retrieves all general practitioners' names.
@@ -61,6 +62,14 @@ public class GeneralPractitionerController : ControllerBase
         // TEST_FILE: Controllers/GeneralPractitionerController.cs
         // === REPORT COMMENT END ===
         
+        // Extract userId from the access token
+        var generalPractitionerId = await GetGpIdFromClaims();
+        
+        if (generalPractitionerId == null)
+        {
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
+        }
+        
         var recentRequests = await _context.HealthRecords
             .Include(hr => hr.Patient)
                 .ThenInclude(p => p.User)
@@ -68,6 +77,7 @@ public class GeneralPractitionerController : ControllerBase
                 .ThenInclude(s => s.User)
             .Include(hr => hr.GeneralPractitioner)
                 .ThenInclude(gp => gp.User)
+            .Where(hr => hr.GeneralPractitionerId == generalPractitionerId)
             .OrderByDescending(hr => hr.PermissionGivenAt)
             .Select(hr => new {
                 healthRecordId = hr.HealthRecordId,
@@ -107,7 +117,7 @@ public class GeneralPractitionerController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch([FromQuery] int? generalPractitionerId = null)
+    public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch()
     {
         // === REPORT COMMENT START ===
         // DESCRIPTION: Retrieves the 5 most recent completed research appointments (with results), filtered by General Practitioner.
@@ -119,32 +129,16 @@ public class GeneralPractitionerController : ControllerBase
         //   - 500 Error: Unexpected server error
         // TEST_FILE: Controllers/GeneralPractitionerController.cs
         // === REPORT COMMENT END ===
-        // If GP id not supplied, derive it from the authenticated user's access token
-        if (!generalPractitionerId.HasValue)
+        
+        // Extract userId from the access token
+        var generalPractitionerId = await GetGpIdFromClaims();
+        
+        if (generalPractitionerId == null)
         {
-            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId))
-            {
-                return Unauthorized(new { message = "Missing or invalid user identity in access token" });
-            }
-
-            var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
-            if (gpForUser == null)
-            {
-                return NotFound(new { message = "No General Practitioner linked to the authenticated user" });
-            }
-
-            generalPractitionerId = gpForUser.GeneralPractitionerId;
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
         }
-
-        // Validate GP id
-        var gpExists = await _context.GeneralPractitioners
-            .AnyAsync(gp => gp.GeneralPractitionerId == generalPractitionerId.Value);
-        if (!gpExists)
-        {
-            return NotFound(new { message = $"General Practitioner with id {generalPractitionerId.Value} not found." }); // 404 when GP doesn't exist
-        }
-
+        // TODO: Use generalPractitionerId to filter appointments
+        
         var query = _context.Appointments
             .Include(a => a.Patient)
                 .ThenInclude(p => p.User)
@@ -153,7 +147,7 @@ public class GeneralPractitionerController : ControllerBase
             .Include(a => a.Treatment)
             .Where(a => a.Results != null || a.Status == "Completed");
 
-        query = query.Where(a => a.Patient.GeneralPractitionerId == generalPractitionerId.Value);
+        query = query.Where(a => a.Patient.GeneralPractitionerId == generalPractitionerId);
 
         var recentCompleted = await query
             .OrderByDescending(a => a.ScheduledAt)
@@ -222,5 +216,17 @@ public class GeneralPractitionerController : ControllerBase
         }
 
         return Ok(approvedResults); // 200 with approved results
+    }
+
+    private async Task<int?> GetGpIdFromClaims()
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId))
+        {
+            return null;
+        }
+
+        var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
+        return gpForUser?.GeneralPractitionerId;
     }
 }
