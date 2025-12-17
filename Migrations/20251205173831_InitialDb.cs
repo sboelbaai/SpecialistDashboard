@@ -33,7 +33,7 @@ namespace Server.Migrations
                     Name = table.Column<string>(type: "nvarchar(100)", nullable: false),
                     DurationInMinutes = table.Column<int>(type: "int", nullable: false),
                     Price = table.Column<decimal>(type: "decimal(8,2)", nullable: true),
-                    Description = table.Column<string>(nullable: true)
+                    Description = table.Column<string>(type: "nvarchar(max)", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -244,7 +244,7 @@ namespace Server.Migrations
                 {
                     HealthRecordId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    Content = table.Column<string>(nullable: true),
+                    Content = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     PermissionGivenAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     GeneralPractitionerId = table.Column<int>(type: "int", nullable: false),
                     SpecialistId = table.Column<int>(type: "int", nullable: false),
@@ -314,7 +314,7 @@ namespace Server.Migrations
                         .Annotation("SqlServer:Identity", "1, 1"),
                     Status = table.Column<string>(type: "nvarchar(50)", nullable: false),
                     ScheduledAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    Results = table.Column<string>(nullable: true),
+                    Results = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     TreatmentId = table.Column<int>(type: "int", nullable: false),
                     SpecialistId = table.Column<int>(type: "int", nullable: false),
                     PatientId = table.Column<int>(type: "int", nullable: false),
