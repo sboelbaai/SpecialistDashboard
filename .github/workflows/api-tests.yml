@@ -112,12 +112,14 @@ jobs:
       - name: Generate Postman Collection
         run: |
           echo "Downloading Swagger JSON..."
-          # Download the file locally first to avoid path resolution errors
           curl -s http://127.0.0.1:5000/swagger/v1/swagger.json -o swagger.json
           
-          echo "Generating collection from local swagger.json..."
-          # Use the local file instead of the URL
+          echo "Generating collection..."
           npx openapi-to-postmanv2 -s swagger.json -o postman_collection.json -p
+          
+          echo "Injecting Credentials, Auth flow and Assertions..."
+          # This runs the new script that adds your email/password and JWT logic
+          node postman_inject_tests.js
 
       # ----------------------------------------------------------------
       # Run Newman Tests
@@ -126,6 +128,7 @@ jobs:
         env:
           API_URL: http://127.0.0.1:5000
         run: |
+          # Use --globals to ensure jwt_token is shared between requests
           newman run postman_collection.json \
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
