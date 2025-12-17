@@ -59,7 +59,8 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Creating and migrating Test DB..."
-          dotnet tool run dotnet-ef database update --project Server.csproj --environment Test
+          # Removed --environment Test as the env variable above handles it
+          dotnet tool run dotnet-ef database update --project Server.csproj
 
       # ----------------------------------------------------------------
       # Run Seeder for Test DB
