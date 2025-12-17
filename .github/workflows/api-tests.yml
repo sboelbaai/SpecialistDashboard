@@ -70,7 +70,8 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Running seeder..."
-          dotnet run --project Server.csproj --no-build -c Release -- --seed
+          # Use --no-build to save time and prevent environment conflicts
+          dotnet run --project Server.csproj -c Release --no-build -- --seed
 
       # ----------------------------------------------------------------
       # Start API

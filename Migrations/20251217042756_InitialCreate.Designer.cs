@@ -11,7 +11,7 @@ using Server.Data;
 namespace Server.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20251217042019_InitialCreate")]
+    [Migration("20251217042756_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
