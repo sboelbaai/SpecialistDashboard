@@ -58,8 +58,13 @@ namespace Server.Data
                       ?? db.Specialists.Add(new Specialist { UserId = specUser.UserId, Specialty = "Cardiology" }).Entity;
             await db.SaveChangesAsync();
 
+            // Create insurance company BEFORE patients
+            var insurance = await db.InsuranceCompanies.FirstOrDefaultAsync()
+                           ?? db.InsuranceCompanies.Add(new InsuranceCompany { Name = "Demo Insurance" }).Entity;
+            await db.SaveChangesAsync();
+
             var patient = await db.Patients.FirstOrDefaultAsync(p => p.GeneralPractitionerId == gp.GeneralPractitionerId)
-                          ?? db.Patients.Add(new Patient { UserId = patUser.UserId, GeneralPractitionerId = gp.GeneralPractitionerId }).Entity;
+                          ?? db.Patients.Add(new Patient { UserId = patUser.UserId, GeneralPractitionerId = gp.GeneralPractitionerId, InsuranceCompanyId = insurance.InsuranceCompanyId }).Entity;
             await db.SaveChangesAsync();
 
             // Ensure at least two patients for variety
@@ -76,13 +81,9 @@ namespace Server.Data
                 }).Entity;
                 await db.SaveChangesAsync();
 
-                db.Patients.Add(new Patient { UserId = patUser2.UserId, GeneralPractitionerId = gp.GeneralPractitionerId });
+                db.Patients.Add(new Patient { UserId = patUser2.UserId, GeneralPractitionerId = gp.GeneralPractitionerId, InsuranceCompanyId = insurance.InsuranceCompanyId });
                 await db.SaveChangesAsync();
             }
-
-            var insurance = await db.InsuranceCompanies.FirstOrDefaultAsync()
-                           ?? db.InsuranceCompanies.Add(new InsuranceCompany { Name = "Demo Insurance" }).Entity;
-            await db.SaveChangesAsync();
 
             var treatment = await db.Treatments.FirstOrDefaultAsync()
                            ?? db.Treatments.Add(new Treatment { Name = "Echocardiogram", DurationInMinutes = 30, Price = 100m, Description = "Demo Echo" }).Entity;
