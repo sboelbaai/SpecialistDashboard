@@ -25,7 +25,7 @@ jobs:
           dotnet-version: 9.0.x
 
       # ----------------------------------------------------------------
-      # Install Node (for Newman)
+      # Install Node.js (for Newman)
       # ----------------------------------------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v3
@@ -50,34 +50,22 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------------------
-      # Remove old test DB
-      # ----------------------------------------------------------------
-      - name: Remove old test DB
-        run: |
-          if [ -f test.db ]; then
-            rm -f test.db
-            echo "Removed old test.db"
-          fi
-
-      # ----------------------------------------------------------------
-      # Apply Test DB Migrations
+      # Create & Migrate Test DB
       # ----------------------------------------------------------------
       - name: Create & Migrate Test DB
         env:
           DOTNET_ROOT: /usr/share/dotnet
-          PATH: $HOME/.dotnet/tools:$PATH
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Creating and migrating Test DB..."
-          dotnet ef database update --project Server.csproj --environment Test
+          $HOME/.dotnet/tools/dotnet-ef database update --project Server.csproj --environment Test
 
       # ----------------------------------------------------------------
-      # Run Seeder for Test DB
+      # Seed Test DB
       # ----------------------------------------------------------------
       - name: Seed Test DB
         env:
           DOTNET_ROOT: /usr/share/dotnet
-          PATH: $HOME/.dotnet/tools:$PATH
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Running seeder..."
@@ -94,12 +82,12 @@ jobs:
           echo "Starting API..."
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
-          echo "API started in background"
           sleep 5
+          echo "API started at http://127.0.0.1:5000"
           tail -n 20 api.log || true
 
       # ----------------------------------------------------------------
-      # Wait for Swagger JSON
+      # Wait for API readiness
       # ----------------------------------------------------------------
       - name: Wait for API readiness
         run: |
@@ -195,7 +183,7 @@ jobs:
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
-      # Stop API & cleanup
+      # Stop API & Cleanup Test DB
       # ----------------------------------------------------------------
       - name: Stop API & cleanup
         if: always()
