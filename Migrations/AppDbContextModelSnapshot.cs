@@ -40,10 +40,10 @@ namespace Server.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Results")
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType(null);
 
                     b.Property<DateTime>("ScheduledAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType(null);
 
                     b.Property<int>("SpecialistId")
                         .HasColumnType("int");
@@ -82,7 +82,7 @@ namespace Server.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("PermissionGivenAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType(null);
 
                     b.Property<int?>("ReceiverId")
                         .HasColumnType("int");
@@ -111,10 +111,10 @@ namespace Server.Migrations
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType(null);
 
                     b.Property<DateTime>("OccurredAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType(null);
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
@@ -195,7 +195,7 @@ namespace Server.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("HealthRecordId"));
 
                     b.Property<string>("Content")
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType(null);
 
                     b.Property<int>("GeneralPractitionerId")
                         .HasColumnType("int");
@@ -204,7 +204,7 @@ namespace Server.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("PermissionGivenAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType(null);
 
                     b.Property<int>("SpecialistId")
                         .HasColumnType("int");
@@ -230,7 +230,7 @@ namespace Server.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType(null);
 
                     b.HasKey("InsuranceCompanyId");
 
@@ -246,16 +246,16 @@ namespace Server.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("NotificationId"));
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType(null);
 
                     b.Property<string>("Message")
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTime?>("ReadAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType(null);
 
                     b.Property<string>("Title")
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType(null);
 
                     b.Property<string>("Type")
                         .HasColumnType("nvarchar(50)");
@@ -335,7 +335,7 @@ namespace Server.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("RefreshTokenId"));
 
                     b.Property<DateTime?>("ExpiresAt")
-                        .HasColumnType("datetime2");
+                        .HasColumnType(null);
 
                     b.Property<string>("Token")
                         .IsRequired()
@@ -398,14 +398,14 @@ namespace Server.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("TreatmentId"));
 
                     b.Property<string>("Description")
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType(null);
 
                     b.Property<int>("DurationInMinutes")
                         .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType(null);
 
                     b.Property<decimal?>("Price")
                         .HasColumnType("decimal(8,2)");
@@ -431,7 +431,7 @@ namespace Server.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType(null);
 
                     b.Property<string>("FirstName")
                         .IsRequired()
@@ -459,7 +459,7 @@ namespace Server.Migrations
                         .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("Street")
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType(null);
 
                     b.Property<string>("ZipCode")
                         .HasColumnType("nvarchar(20)");
