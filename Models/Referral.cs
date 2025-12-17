@@ -5,6 +5,8 @@ namespace Server.Models
 {
     public class Referral
     {
+        [Required]
+        [DefaultValue(1)]
         public int ReferralId { get; set; }
 
         // Foreign keys
