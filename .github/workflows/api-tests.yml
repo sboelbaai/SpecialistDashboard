@@ -50,11 +50,22 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------------------
+      # Remove old test DB
+      # ----------------------------------------------------------------
+      - name: Remove old test DB
+        run: |
+          if [ -f test.db ]; then
+            rm -f test.db
+            echo "Removed old test.db"
+          fi
+
+      # ----------------------------------------------------------------
       # Apply Test DB Migrations
       # ----------------------------------------------------------------
       - name: Create & Migrate Test DB
         env:
           DOTNET_ROOT: /usr/share/dotnet
+          PATH: $HOME/.dotnet/tools:$PATH
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Creating and migrating Test DB..."
@@ -66,6 +77,7 @@ jobs:
       - name: Seed Test DB
         env:
           DOTNET_ROOT: /usr/share/dotnet
+          PATH: $HOME/.dotnet/tools:$PATH
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Running seeder..."
@@ -82,8 +94,8 @@ jobs:
           echo "Starting API..."
           dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
+          echo "API started in background"
           sleep 5
-          echo "API started at http://127.0.0.1:5000"
           tail -n 20 api.log || true
 
       # ----------------------------------------------------------------
@@ -118,7 +130,7 @@ jobs:
             || true
 
       # ----------------------------------------------------------------
-      # Parse Newman Report & send Discord
+      # Parse Newman Report & set outputs
       # ----------------------------------------------------------------
       - name: Parse Newman Report
         id: parse_report
@@ -164,6 +176,9 @@ jobs:
           set_output("failed", failed_msg)
           EOF
 
+      # ----------------------------------------------------------------
+      # Send Discord Notification
+      # ----------------------------------------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
