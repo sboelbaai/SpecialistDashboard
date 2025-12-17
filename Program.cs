@@ -279,4 +279,26 @@ app.Lifetime.ApplicationStopped.Register(() =>
     }
 });
 
+
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    try
+    {
+        var db = services.GetRequiredService<AppDbContext>();
+        // This will apply any pending migrations to the SQL Server (or SQLite) database
+        if (db.Database.GetPendingMigrations().Any())
+        {
+            Console.WriteLine("--- Applying Migrations ---");
+            db.Database.Migrate();
+            Console.WriteLine("--- Migrations Applied Successfully ---");
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"An error occurred while migrating the database: {ex.Message}");
+
+    }
+}
+
 app.Run();
