@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Server.Data;
 using Server.Models;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 namespace Server.Controllers;
 
@@ -42,6 +44,7 @@ public class GeneralPractitionerController : ControllerBase
         return Ok(practitioners);
     }
 
+    [Authorize]
     [HttpGet("recent-dossier-requests", Name = "GetRecentDossierRequests")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -96,6 +99,7 @@ public class GeneralPractitionerController : ControllerBase
         return Ok(recentRequests); // 200 with flattened data
     }
 
+    [Authorize]
     [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Appointment>))]
@@ -115,10 +119,22 @@ public class GeneralPractitionerController : ControllerBase
         //   - 500 Error: Unexpected server error
         // TEST_FILE: Controllers/GeneralPractitionerController.cs
         // === REPORT COMMENT END ===
-        // Require GP id, return 401 if missing
+        // If GP id not supplied, derive it from the authenticated user's access token
         if (!generalPractitionerId.HasValue)
         {
-            return Unauthorized(new { message = "generalPractitionerId is required" });
+            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId))
+            {
+                return Unauthorized(new { message = "Missing or invalid user identity in access token" });
+            }
+
+            var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
+            if (gpForUser == null)
+            {
+                return NotFound(new { message = "No General Practitioner linked to the authenticated user" });
+            }
+
+            generalPractitionerId = gpForUser.GeneralPractitionerId;
         }
 
         // Validate GP id
@@ -151,6 +167,7 @@ public class GeneralPractitionerController : ControllerBase
         return Ok(recentCompleted); // 200 with data
     }
 
+    [Authorize]
     [HttpGet("approved-research-results", Name = "GetApprovedResearchResults")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
