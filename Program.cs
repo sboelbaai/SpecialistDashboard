@@ -20,7 +20,7 @@ var builder = WebApplication.CreateBuilder(args);
 // ----------------------------------------------------
 builder.Services.AddControllers(options =>
 {
-    
+    // The output formatter clearing logic is kept
     var textJsonOutputFormatter = options.OutputFormatters
         .OfType<Microsoft.AspNetCore.Mvc.Formatters.SystemTextJsonOutputFormatter>()
         .FirstOrDefault();
