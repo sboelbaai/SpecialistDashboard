@@ -70,8 +70,8 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Running seeder..."
-          # Use --no-build to save time and prevent environment conflicts
-          dotnet run --project Server.csproj -c Release --no-build -- --seed
+          # --no-launch-profile is KEY to prevent it from using Development/SQL Server settings
+          dotnet run --project Server.csproj -c Release --no-build --no-launch-profile -- --seed
 
       # ----------------------------------------------------------------
       # Start API
@@ -82,11 +82,10 @@ jobs:
           ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
           echo "Starting API..."
+          # Again, use --no-launch-profile here
           dotnet run --project Server.csproj -c Release --no-build --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 5
-          echo "API started at http://127.0.0.1:5000"
-          tail -n 20 api.log || true
 
       # ----------------------------------------------------------------
       # Wait for API readiness
