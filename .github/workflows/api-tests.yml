@@ -36,7 +36,8 @@ jobs:
       - name: Install Testing Tools
         run: |
           npm install -g newman newman-reporter-junitfull
-          npm install -g openapi2postmanv2
+          # Corrected package name: openapi-to-postmanv2
+          npm install -g openapi-to-postmanv2
 
       # ----------------------------------------------------------------
       # Restore & Build API
@@ -88,7 +89,7 @@ jobs:
           echo $! > api.pid
 
       # ----------------------------------------------------------------
-      # Wait for API readiness (Crucial for Swagger generation)
+      # Wait for API readiness
       # ----------------------------------------------------------------
       - name: Wait for API readiness
         run: |
@@ -111,7 +112,8 @@ jobs:
       - name: Generate Postman Collection
         run: |
           echo "Generating collection from Swagger..."
-          openapi2postmanv2 -s http://127.0.0.1:5000/swagger/v1/swagger.json -o postman_collection.json -p
+          # Using npx for reliability if the global path is tricky
+          npx openapi-to-postmanv2 -s http://127.0.0.1:5000/swagger/v1/swagger.json -o postman_collection.json -p
 
       # ----------------------------------------------------------------
       # Run Newman Tests
@@ -120,7 +122,6 @@ jobs:
         env:
           API_URL: http://127.0.0.1:5000
         run: |
-          # Use the freshly generated postman_collection.json
           newman run postman_collection.json \
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
