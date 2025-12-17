@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Server.Models;
 
-
 namespace Server.Data
 {
     public class AppDbContext : DbContext
@@ -29,21 +28,9 @@ namespace Server.Data
         {
             base.OnModelCreating(modelBuilder);
 
-            // If using SQLite, map all 'nvarchar(max)' strings to 'TEXT'
-            if (Database.IsSqlite())
-            {
-                foreach (var entityType in modelBuilder.Model.GetEntityTypes())
-                {
-                    var properties = entityType.GetProperties()
-                        .Where(p => p.ClrType == typeof(string) && p.GetColumnType() == "nvarchar(max)");
-
-                    foreach (var property in properties)
-                    {
-                        property.SetColumnType("TEXT");
-                    }
-                }
-            }
-
+            // ----------------------------------------------------------------
+            // 1. RELATIONSHIPS & CONSTRAINTS
+            // ----------------------------------------------------------------
             modelBuilder.Entity<SpecialistTreatment>(entity =>
             {
                 entity.HasKey(st => new { st.SpecialistId, st.TreatmentId });
@@ -120,7 +107,7 @@ namespace Server.Data
                       .WithMany(u => u.Notifications)
                       .HasForeignKey(n => n.UserId)
                       .OnDelete(DeleteBehavior.Restrict);
-                      
+
                 entity.Property(n => n.Title).HasColumnType("nvarchar(100)");
                 entity.Property(n => n.Message).HasColumnType("nvarchar(500)");
                 entity.Property(n => n.Type).HasColumnType("nvarchar(50)");
@@ -134,7 +121,7 @@ namespace Server.Data
                       .WithMany(u => u.AuditTrails)
                       .HasForeignKey(a => a.UserId)
                       .OnDelete(DeleteBehavior.Restrict);
-                
+
                 entity.Property(a => a.Action).HasColumnType("nvarchar(100)");
                 entity.Property(a => a.OccurredAt).HasColumnType("datetime2");
             });
@@ -269,8 +256,39 @@ namespace Server.Data
                 entity.Property(u => u.PasswordHash).HasColumnType("nvarchar(300)").IsRequired();
                 entity.Property(u => u.Role).HasColumnType("nvarchar(50)").IsRequired();
 
-                entity.HasIndex(entity => entity.Email).IsUnique();
+                entity.HasIndex(u => u.Email).IsUnique();
             });
+
+            // ----------------------------------------------------------------
+            // DYNAMIC SQLITE COMPATIBILITY OVERRIDE
+            // ----------------------------------------------------------------
+            // If the provider is SQLite, we override the SQL Server specific types
+            // to prevent syntax errors like 'near "max": syntax error'.
+            if (Database.IsSqlite())
+            {
+                foreach (var entity in modelBuilder.Model.GetEntityTypes())
+                {
+                    foreach (var property in entity.GetProperties())
+                    {
+                        var currentType = property.GetColumnType();
+
+                        if (currentType != null)
+                        {
+                            // Map nvarchar (any size or max) to SQLite TEXT
+                            if (currentType.Contains("nvarchar"))
+                            {
+                                property.SetColumnType("TEXT");
+                            }
+
+                            // Map SQL Server date types to SQLite TEXT
+                            if (currentType == "datetime2" || currentType == "date")
+                            {
+                                property.SetColumnType("TEXT");
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
