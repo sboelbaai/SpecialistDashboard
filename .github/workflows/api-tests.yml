@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       # ----------------------------------------------------------------
-      # Install .NET
+      # Setup .NET
       # ----------------------------------------------------------------
       - name: Setup .NET 9 SDK
         uses: actions/setup-dotnet@v4
@@ -66,7 +66,7 @@ jobs:
           exit 1
 
       # ----------------------------------------------------------------
-      # Setup Node.js + openapi-to-postmanv2 + Newman
+      # Setup Node.js + tools
       # ----------------------------------------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -78,11 +78,19 @@ jobs:
           npm install -g newman newman-reporter-junitfull openapi-to-postmanv2
 
       # ----------------------------------------------------------------
-      # Generate Postman Collection from Swagger JSON
+      # Download Swagger JSON
+      # ----------------------------------------------------------------
+      - name: Download Swagger JSON
+        run: |
+          curl -s $API_URL/swagger/v1/swagger.json -o swagger.json
+          ls -l swagger.json
+
+      # ----------------------------------------------------------------
+      # Generate Postman Collection
       # ----------------------------------------------------------------
       - name: Generate Postman collection
         run: |
-          openapi2postmanv2 -s $API_URL/swagger/v1/swagger.json -o postman_collection.json -p
+          openapi2postmanv2 -s swagger.json -o postman_collection.json -p
           ls -l postman_collection.json
 
       # ----------------------------------------------------------------
