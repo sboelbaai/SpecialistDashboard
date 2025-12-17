@@ -12,8 +12,8 @@ using Server.Data;
 namespace Server.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20251205173831_InitialDb")]
-    partial class InitialDb
+    [Migration("20251217041024_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -43,10 +43,10 @@ namespace Server.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Results")
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("ScheduledAt")
-                        .HasColumnType(null);
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("SpecialistId")
                         .HasColumnType("int");
@@ -85,7 +85,7 @@ namespace Server.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("PermissionGivenAt")
-                        .HasColumnType(null);
+                        .HasColumnType("datetime2");
 
                     b.Property<int?>("ReceiverId")
                         .HasColumnType("int");
@@ -114,10 +114,10 @@ namespace Server.Migrations
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTime>("OccurredAt")
-                        .HasColumnType(null);
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
@@ -198,7 +198,7 @@ namespace Server.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("HealthRecordId"));
 
                     b.Property<string>("Content")
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("GeneralPractitionerId")
                         .HasColumnType("int");
@@ -207,7 +207,7 @@ namespace Server.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("PermissionGivenAt")
-                        .HasColumnType(null);
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("SpecialistId")
                         .HasColumnType("int");
@@ -233,7 +233,7 @@ namespace Server.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(100)");
 
                     b.HasKey("InsuranceCompanyId");
 
@@ -249,16 +249,16 @@ namespace Server.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("NotificationId"));
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType(null);
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Message")
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTime?>("ReadAt")
-                        .HasColumnType(null);
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Title")
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Type")
                         .HasColumnType("nvarchar(50)");
@@ -284,12 +284,17 @@ namespace Server.Migrations
                     b.Property<int>("GeneralPractitionerId")
                         .HasColumnType("int");
 
+                    b.Property<int>("InsuranceCompanyId")
+                        .HasColumnType("int");
+
                     b.Property<int>("UserId")
                         .HasColumnType("int");
 
                     b.HasKey("PatientId");
 
                     b.HasIndex("GeneralPractitionerId");
+
+                    b.HasIndex("InsuranceCompanyId");
 
                     b.HasIndex("UserId");
 
@@ -333,7 +338,7 @@ namespace Server.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("RefreshTokenId"));
 
                     b.Property<DateTime?>("ExpiresAt")
-                        .HasColumnType(null);
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Token")
                         .IsRequired()
@@ -396,14 +401,14 @@ namespace Server.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("TreatmentId"));
 
                     b.Property<string>("Description")
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("DurationInMinutes")
                         .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal?>("Price")
                         .HasColumnType("decimal(8,2)");
@@ -429,7 +434,7 @@ namespace Server.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("FirstName")
                         .IsRequired()
@@ -457,7 +462,7 @@ namespace Server.Migrations
                         .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("Street")
-                        .HasColumnType(null);
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("ZipCode")
                         .HasColumnType("nvarchar(20)");
@@ -625,6 +630,12 @@ namespace Server.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Server.Models.InsuranceCompany", "InsuranceCompany")
+                        .WithMany("Patients")
+                        .HasForeignKey("InsuranceCompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Server.Models.User", "User")
                         .WithMany("Patients")
                         .HasForeignKey("UserId")
@@ -632,6 +643,8 @@ namespace Server.Migrations
                         .IsRequired();
 
                     b.Navigation("GeneralPractitioner");
+
+                    b.Navigation("InsuranceCompany");
 
                     b.Navigation("User");
                 });
@@ -722,6 +735,8 @@ namespace Server.Migrations
             modelBuilder.Entity("Server.Models.InsuranceCompany", b =>
                 {
                     b.Navigation("Appointments");
+
+                    b.Navigation("Patients");
                 });
 
             modelBuilder.Entity("Server.Models.Patient", b =>
