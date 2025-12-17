@@ -29,6 +29,21 @@ namespace Server.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            // If using SQLite, map all 'nvarchar(max)' strings to 'TEXT'
+            if (Database.IsSqlite())
+            {
+                foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+                {
+                    var properties = entityType.GetProperties()
+                        .Where(p => p.ClrType == typeof(string) && p.GetColumnType() == "nvarchar(max)");
+
+                    foreach (var property in properties)
+                    {
+                        property.SetColumnType("TEXT");
+                    }
+                }
+            }
+
             modelBuilder.Entity<SpecialistTreatment>(entity =>
             {
                 entity.HasKey(st => new { st.SpecialistId, st.TreatmentId });
