@@ -22,7 +22,8 @@ jobs:
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: '9.0.x'
+          dotnet-quality: 'ga'
 
       # ----------------------------------------------------------------
       # Setup Node.js
@@ -46,7 +47,8 @@ jobs:
       - name: Setup local dotnet-ef
         run: |
           dotnet new tool-manifest || true
-          dotnet tool install dotnet-ef --version 10.0.1
+          # Forcing version 9.0.10 to stay within .NET 9 runtime
+          dotnet tool install dotnet-ef --version 9.0.10 --allow-downgrade || dotnet tool update dotnet-ef --version 9.0.10
           dotnet tool restore
 
       # ----------------------------------------------------------------
@@ -54,7 +56,6 @@ jobs:
       # ----------------------------------------------------------------
       - name: Create & Migrate Test DB
         env:
-          DOTNET_ROOT: /usr/share/dotnet
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Creating and migrating Test DB..."
@@ -65,11 +66,10 @@ jobs:
       # ----------------------------------------------------------------
       - name: Seed Test DB
         env:
-          DOTNET_ROOT: /usr/share/dotnet
           ASPNETCORE_ENVIRONMENT: Test
         run: |
           echo "Running seeder..."
-          dotnet run --project Server.csproj -- --seed
+          dotnet run --project Server.csproj --no-build -c Release -- --seed
 
       # ----------------------------------------------------------------
       # Start API
@@ -80,7 +80,7 @@ jobs:
           ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
           echo "Starting API..."
-          dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
+          dotnet run --project Server.csproj -c Release --no-build --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
           sleep 5
           echo "API started at http://127.0.0.1:5000"
