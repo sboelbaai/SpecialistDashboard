@@ -1,4 +1,4 @@
-name: API Tests (Newman + SQLite Test DB)
+name: API Tests (Newman + Test DB)
 
 on:
   push:
@@ -10,97 +10,107 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # ----------------------------------------------------
-      # Checkout & Build
-      # ----------------------------------------------------
+      # ----------------------------------------------------------------
+      # Checkout
+      # ----------------------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 9 SDK
+      # ----------------------------------------------------------------
+      # Setup .NET SDK
+      # ----------------------------------------------------------------
+      - name: Install .NET 9 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
 
+      # ----------------------------------------------------------------
+      # Restore & Build API
+      # ----------------------------------------------------------------
       - name: Restore & Build API
         run: |
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release
 
-      # ----------------------------------------------------
-      # Setup Node + Newman
-      # ----------------------------------------------------
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: 20
-
-      - name: Install Newman
+      # ----------------------------------------------------------------
+      # Install dotnet-ef CLI
+      # ----------------------------------------------------------------
+      - name: Install dotnet-ef tool
         run: |
-          npm install -g newman newman-reporter-junitfull
+          dotnet tool install --global dotnet-ef
+          echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
 
-      # ----------------------------------------------------
-      # Apply Migrations & Seed Test DB
-      # ----------------------------------------------------
-      - name: Apply Migrations
+      # ----------------------------------------------------------------
+      # Apply Test DB Migrations
+      # ----------------------------------------------------------------
+      - name: Apply Migrations for Test DB
         env:
+          DOTNET_ROOT: /usr/share/dotnet
           ASPNETCORE_ENVIRONMENT: Test
         run: |
-          echo "Applying migrations for Test DB..."
+          echo "Creating and migrating test database..."
           dotnet ef database update --project Server.csproj --environment Test
 
+      # ----------------------------------------------------------------
+      # Run Seeder for Test DB
+      # ----------------------------------------------------------------
       - name: Run Seeder
         env:
+          DOTNET_ROOT: /usr/share/dotnet
           ASPNETCORE_ENVIRONMENT: Test
         run: |
-          echo "Seeding Test DB..."
-          dotnet run --project Server.csproj --configuration Release -- --seed
+          echo "Seeding test database..."
+          dotnet run --project Server.csproj -c Release -- --seed
 
-      # ----------------------------------------------------
+      # ----------------------------------------------------------------
       # Start API
-      # ----------------------------------------------------
+      # ----------------------------------------------------------------
       - name: Start API
         env:
           ASPNETCORE_ENVIRONMENT: Test
           ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
-          dotnet run --project Server.csproj -c Release --no-launch-profile > api.log 2>&1 &
+          echo "Starting API..."
+          dotnet run --project Server.csproj -c Release > api.log 2>&1 &
           echo $! > api.pid
-          sleep 3
-          API_URL="http://127.0.0.1:5000"
-          echo "API_URL=$API_URL" >> $GITHUB_ENV
+          sleep 5
+          echo "API started."
           tail -n 20 api.log || true
 
-      # ----------------------------------------------------
-      # Health Check
-      # ----------------------------------------------------
-      - name: Wait for API
-        run: |
-          TARGET_URL="$API_URL/swagger/v1/swagger.json"
-          for i in {1..60}; do
-            if curl -s "$TARGET_URL" >/dev/null; then
-              echo "✅ API READY! Startup time: ${i} seconds"
-              exit 0
-            fi
-            echo -ne "API not ready ($i/60)...\r"
-            sleep 1
-          done
-          echo "❌ API timeout!"
-          tail -n 50 api.log
-          exit 1
+      # ----------------------------------------------------------------
+      # Setup Node.js & Newman
+      # ----------------------------------------------------------------
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20'
 
-      # ----------------------------------------------------
-      # Run Newman Tests
-      # ----------------------------------------------------
-      - name: Run API Tests (Newman)
+      - name: Install Newman
+        run: npm install -g newman newman-reporter-junitfull
+
+      # ----------------------------------------------------------------
+      # Generate Postman Collection from Swagger
+      # ----------------------------------------------------------------
+      - name: Generate Postman Collection
         run: |
-          newman run postman/DZH_API.postman_collection.json \
+          npx openapi2postmanv2 -s http://127.0.0.1:5000/swagger/v1/swagger.json -o postman_collection.json -p
+
+      # ----------------------------------------------------------------
+      # Run Newman
+      # ----------------------------------------------------------------
+      - name: Run Newman
+        env:
+          API_URL: http://127.0.0.1:5000
+        run: |
+          newman run postman_collection.json \
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
-            --reporter-junitfull-export newman-report.xml || true
+            --reporter-junitfull-export newman-report.xml \
+            || true
 
-      # ----------------------------------------------------
-      # Parse Newman Report for Discord
-      # ----------------------------------------------------
+      # ----------------------------------------------------------------
+      # Parse Newman Report
+      # ----------------------------------------------------------------
       - name: Parse Newman Report
         id: parse_report
         run: |
@@ -116,28 +126,46 @@ jobs:
                   fh.write(f"{name}={value}\n")
 
           if not os.path.exists(report_file):
-              set_output("passed", "N/A")
-              set_output("failed", "Report missing")
+              set_output("passed", "N/A (Report missing)")
+              set_output("failed", "Tests did not run or report failed to generate. Check previous step logs.")
               exit(0)
 
-          tree = ET.parse(report_file)
-          root = tree.getroot()
+          try:
+              tree = ET.parse(report_file)
+              root = tree.getroot()
 
-          passed, failed = [], []
-          for testcase in root.iter('testcase'):
-              name = testcase.attrib.get('name', 'unknown')
-              if testcase.find('failure') is None:
-                  passed.append(name)
-              else:
-                  failed.append(name)
+              passed = []
+              failed = []
 
-          set_output("passed", "\\n".join(passed[:15]) + (f"\\n... and {len(passed)-15} more" if len(passed) > 15 else ""))
-          set_output("failed", "\\n".join(failed) if failed else "None 🎉")
+              for testcase in root.iter('testcase'):
+                  name = testcase.attrib.get('name', 'unknown')
+                  if testcase.find('failure') is None and testcase.find('error') is None:
+                      passed.append(name)
+                  else:
+                      failed.append(name)
+
+              passed_short = passed[:15]
+              passed_msg = "\\n".join([f'**✅ {p}**' for p in passed_short])
+              if len(passed) > 15:
+                  passed_msg += f"\\n... and {len(passed) - 15} more"
+              elif not passed_msg:
+                  passed_msg = "None"
+
+              failed_msg = "\\n".join([f'**❌ {f}**' for f in failed])
+              if not failed_msg:
+                  failed_msg = "None 🎉"
+
+              set_output("passed", passed_msg)
+              set_output("failed", failed_msg)
+
+          except Exception as e:
+              set_output("passed", "Error parsing report")
+              set_output("failed", str(e))
           EOF
 
-      # ----------------------------------------------------
+      # ----------------------------------------------------------------
       # Send Discord Notification
-      # ----------------------------------------------------
+      # ----------------------------------------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
@@ -154,18 +182,19 @@ jobs:
             **FAILED Endpoints:**
             ${{ steps.parse_report.outputs.failed }}
 
-      # ----------------------------------------------------
+      # ----------------------------------------------------------------
       # Stop API & Cleanup
-      # ----------------------------------------------------
-      - name: Stop API and Cleanup Test DB
+      # ----------------------------------------------------------------
+      - name: Stop API & Cleanup
         if: always()
         run: |
-          echo "--- Stopping API ---"
+          echo "--- API LOG ---"
+          tail -n 50 api.log || true
           if [ -f api.pid ]; then
             kill $(cat api.pid) || true
+            rm api.pid
           fi
           if [ -f test.db ]; then
             rm test.db
-            echo "Test DB removed."
+            echo "Test database removed."
           fi
-          tail -n 50 api.log || true
