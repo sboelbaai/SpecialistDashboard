@@ -55,7 +55,7 @@ jobs:
           dotnet tool restore
 
       # ----------------------------------------------------------------
-      # Create & Migrate SQLite Test DB
+      # Apply existing migrations to SQLite test DB
       # ----------------------------------------------------------------
       - name: Create & Migrate SQLite Test DB
         env:
@@ -64,14 +64,8 @@ jobs:
           echo "Creating SQLite test DB..."
           rm -f test.db
 
-          # Generate temporary SQLite migration
-          dotnet ef migrations add InitialCreate -p Server.csproj -c AppDbContext --output-dir Migrations/TestSQLiteMigrations || true
-
-          # Apply migration to SQLite
+          # Apply committed migrations (SQL Server migrations will be adapted to SQLite automatically)
           dotnet ef database update -p Server.csproj -c AppDbContext
-
-          # Remove temporary migration folder
-          rm -rf Migrations/TestSQLiteMigrations
 
       # ----------------------------------------------------------------
       # Seed Test DB
