@@ -1,4 +1,5 @@
-name: API Tests (Newman + Test DB)
+# .github/workflows/api-tests.yml
+name: API Tests (Newman + SQLite Test DB)
 
 on:
   push:
@@ -11,22 +12,21 @@ jobs:
 
     steps:
       # ----------------------------------------------------------------
-      # Checkout repo
+      # Checkout repository
       # ----------------------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
 
       # ----------------------------------------------------------------
-      # Setup .NET 9 SDK
+      # Setup .NET 9
       # ----------------------------------------------------------------
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
-          dotnet-quality: 'ga'
 
       # ----------------------------------------------------------------
-      # Setup Node.js & Newman Tools
+      # Setup Node.js & Newman
       # ----------------------------------------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v3
@@ -36,7 +36,6 @@ jobs:
       - name: Install Testing Tools
         run: |
           npm install -g newman newman-reporter-junitfull
-          # Corrected package name: openapi-to-postmanv2
           npm install -g openapi-to-postmanv2
 
       # ----------------------------------------------------------------
@@ -48,32 +47,38 @@ jobs:
           dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------------------
-      # Setup local dotnet-ef tool
+      # Setup dotnet-ef tool
       # ----------------------------------------------------------------
-      - name: Setup local dotnet-ef
+      - name: Setup dotnet-ef
         run: |
           dotnet new tool-manifest || true
           dotnet tool install dotnet-ef --version 9.0.10 --allow-downgrade || dotnet tool update dotnet-ef --version 9.0.10
           dotnet tool restore
 
       # ----------------------------------------------------------------
-      # Create & Migrate Test DB
+      # Generate SQLite Migrations & Apply
       # ----------------------------------------------------------------
-      - name: Create & Migrate Test DB
+      - name: Create & Migrate SQLite Test DB
         env:
           ASPNETCORE_ENVIRONMENT: Test
         run: |
-          echo "Creating and migrating Test DB..."
-          dotnet tool run dotnet-ef database update --project Server.csproj
+          echo "Creating SQLite test DB..."
+          # Remove any previous DB
+          rm -f test.db
+
+          # Generate SQLite-specific migration on the fly
+          dotnet ef migrations add InitialCreate -p Server.csproj -c YourDbContext --output-dir Migrations/TestSQLiteMigrations || true
+          
+          # Apply migration to SQLite
+          dotnet ef database update -p Server.csproj -c YourDbContext
 
       # ----------------------------------------------------------------
-      # Run Seeder for Test DB
+      # Seed Test DB
       # ----------------------------------------------------------------
       - name: Seed Test DB
         env:
           ASPNETCORE_ENVIRONMENT: Test
         run: |
-          echo "Running seeder..."
           dotnet run --project Server.csproj -c Release --no-build --no-launch-profile -- --seed
 
       # ----------------------------------------------------------------
@@ -84,7 +89,6 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Test
           ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
-          echo "Starting API..."
           dotnet run --project Server.csproj -c Release --no-build --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
 
@@ -107,18 +111,12 @@ jobs:
           exit 1
 
       # ----------------------------------------------------------------
-      # Generate Postman Collection from Swagger
+      # Generate Postman Collection
       # ----------------------------------------------------------------
       - name: Generate Postman Collection
         run: |
-          echo "Downloading Swagger JSON..."
           curl -s http://127.0.0.1:5000/swagger/v1/swagger.json -o swagger.json
-          
-          echo "Generating collection..."
           npx openapi-to-postmanv2 -s swagger.json -o postman_collection.json -p
-          
-          echo "Injecting Credentials, Auth flow and Assertions..."
-          # This runs the new script that adds your email/password and JWT logic
           node postman_inject_tests.js
 
       # ----------------------------------------------------------------
@@ -128,67 +126,11 @@ jobs:
         env:
           API_URL: http://127.0.0.1:5000
         run: |
-          # Use --globals to ensure jwt_token is shared between requests
           newman run postman_collection.json \
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
             --reporter-junitfull-export newman-report.xml \
             || true
-
-      # ----------------------------------------------------------------
-      # Parse Newman Report & send Discord
-      # ----------------------------------------------------------------
-      - name: Parse Newman Report
-        id: parse_report
-        run: |
-          python3 << 'EOF'
-          import xml.etree.ElementTree as ET
-          import os
-          report_file = 'newman-report.xml'
-          github_output = os.environ.get('GITHUB_OUTPUT')
-          def set_output(name, value):
-              with open(github_output, 'a') as fh:
-                  fh.write(f"{name}={value}\n")
-          if not os.path.exists(report_file):
-              set_output("passed", "N/A")
-              set_output("failed", "Report missing")
-              exit(0)
-          tree = ET.parse(report_file)
-          root = tree.getroot()
-          passed, failed = [], []
-          for testcase in root.iter('testcase'):
-              name = testcase.attrib.get('name', 'unknown')
-              if testcase.find('failure') is None:
-                  passed.append(name)
-              else:
-                  failed.append(name)
-          passed_short = passed[:15]
-          passed_msg = "\\n".join([f'**✅ {p}**' for p in passed_short])
-          if len(passed) > 15:
-              passed_msg += f"\\n... and {len(passed) - 15} more"
-          if not passed_msg:
-              passed_msg = "None"
-          failed_msg = "\\n".join([f'**❌ {f}**' for f in failed])
-          if not failed_msg:
-              failed_msg = "None 🎉"
-          set_output("passed", passed_msg)
-          set_output("failed", failed_msg)
-          EOF
-
-      - name: Send Discord Notification
-        uses: sarisia/actions-status-discord@v1
-        if: always()
-        with:
-          webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          status: ${{ job.status }}
-          title: "DZH API Tests (${{ github.ref_name }})"
-          description: |
-            **PASSED Endpoints:**
-            ${{ steps.parse_report.outputs.passed }}
-
-            **FAILED Endpoints:**
-            ${{ steps.parse_report.outputs.failed }}
-          ack_no_webhook: true
 
       # ----------------------------------------------------------------
       # Stop API & cleanup
@@ -199,8 +141,6 @@ jobs:
           if [ -f api.pid ]; then
             kill $(cat api.pid) || true
           fi
-          if [ -f test.db ]; then
-            rm -f test.db
-            echo "Test DB removed"
-          fi
+          rm -f test.db
+          echo "SQLite test DB removed"
           tail -n 50 api.log || true
