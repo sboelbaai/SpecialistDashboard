@@ -11,7 +11,7 @@ jobs:
 
     steps:
       # ----------------------------------------------------------------
-      # Checkout repository
+      # Checkout repo
       # ----------------------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -64,8 +64,8 @@ jobs:
           echo "Creating SQLite test DB..."
           rm -f test.db
 
-          # Generate temporary SQLite migration
-          dotnet ef migrations add InitialSQLiteTest -p Server.csproj -c AppDbContext --output-dir Migrations/TempSQLiteMigration || true
+          # Generate temporary SQLite migration (CI only)
+          dotnet ef migrations add TempSQLiteMigration -p Server.csproj -c AppDbContext --output-dir Migrations/TempSQLiteMigration || true
 
           # Apply migration to SQLite
           dotnet ef database update -p Server.csproj -c AppDbContext
