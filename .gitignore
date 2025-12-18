@@ -9,3 +9,6 @@ obj/
 
 test/.hypothesis/
 test/__pycache__/
+
+.vs/
+.idea/
