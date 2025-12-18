@@ -1,9 +1,17 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
-using Server.Data;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Microsoft.Data.Sqlite;
+using Server.Data;
+using Server.Services;
+using Server.Seeders;
 using System.Data.Common;
-using System.Text.Json.Serialization.Metadata;
+using System.Text;
+
+// Add the Newtonsoft.Json using statement
+using Newtonsoft.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,21 +20,30 @@ var builder = WebApplication.CreateBuilder(args);
 // ----------------------------------------------------
 builder.Services.AddControllers(options =>
 {
+    // The output formatter clearing logic is kept
     var textJsonOutputFormatter = options.OutputFormatters
         .OfType<Microsoft.AspNetCore.Mvc.Formatters.SystemTextJsonOutputFormatter>()
         .FirstOrDefault();
 
     if (textJsonOutputFormatter != null)
     {
+        // Clear the default System.Text.Json output formatter media types
         textJsonOutputFormatter.SupportedMediaTypes.Clear();
         textJsonOutputFormatter.SupportedMediaTypes.Add("application/json");
+        textJsonOutputFormatter.SupportedMediaTypes.Add("application/problem+json");
     }
 })
-.AddJsonOptions(options =>
+
+.AddNewtonsoftJson(options =>
 {
-    options.JsonSerializerOptions.TypeInfoResolver =
-        JsonTypeInfoResolver.Combine(new DefaultJsonTypeInfoResolver());
+    // this setting enforces strict schema validation for the request body (additionalProperties: false),
+    options.SerializerSettings.MissingMemberHandling = MissingMemberHandling.Error;
+
+    // this line to prevent circular reference errors (the 500 error)**
+    options.SerializerSettings.ReferenceLoopHandling = ReferenceLoopHandling.Ignore;
+
 });
+
 
 // ----------------------------------------------------
 // DATABASE SETUP
@@ -34,13 +51,18 @@ builder.Services.AddControllers(options =>
 if (builder.Environment.IsEnvironment("Test"))
 {
     Console.WriteLine("--- Using SQLite File Database for Testing ---");
-    
-    var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
-    var connectionString = $"Data Source={sqlitePath}";
+
+    // Read connection string from appsettings.Test.json
+    var connectionString = builder.Configuration.GetConnectionString("AppDb")
+        ?? throw new InvalidOperationException("Connection string 'AppDb' missing in appsettings.Test.json");
 
     builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseSqlite(connectionString));
+    {
+        options.UseSqlite(connectionString);
+        options.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
+    });
 }
+
 else
 {
     builder.Services.AddDbContext<AppDbContext>(options =>
@@ -56,7 +78,7 @@ else
 }
 
 // ----------------------------------------------------
-// CORS SETUP
+// CORS
 // ----------------------------------------------------
 var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins")
     .Get<string[]>() ?? new [] { "http://localhost:5173", "http://localhost:4173" };
@@ -71,7 +93,43 @@ builder.Services.AddCors(options =>
 });
 
 // ----------------------------------------------------
-// SWAGGER
+// JWT
+// ----------------------------------------------------
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var jwtKey = jwtSection.GetValue<string>("Key")
+    ?? throw new InvalidOperationException("Jwt:Key missing");
+var issuer = jwtSection.GetValue<string>("Issuer");
+var audience = jwtSection.GetValue<string>("Audience");
+
+var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = issuer,
+        ValidateAudience = true,
+        ValidAudience = audience,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = signingKey,
+        ValidateLifetime = true
+    };
+});
+
+// ----------------------------------------------------
+// SERVICES
+// ----------------------------------------------------
+builder.Services.AddScoped<TokenService>();
+builder.Services.AddSingleton<PasswordService>();
+
+// ----------------------------------------------------
+// SWAGGER 
 // ----------------------------------------------------
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -81,60 +139,117 @@ builder.Services.AddSwaggerGen(c =>
         Title = "DZH API",
         Version = "v1"
     });
+
+    // XML documentation
+    var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+    c.IncludeXmlComments(xmlPath);
+
+    // Enable Swagger annotations (process [SwaggerSchema], [SwaggerOperation], etc.)
+    c.EnableAnnotations();
+
+
+    // JWT security scheme
+    var jwtSecurityScheme = new OpenApiSecurityScheme
+    {
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Description = "Enter 'Bearer {token}'",
+        Reference = new OpenApiReference
+        {
+            Id = JwtBearerDefaults.AuthenticationScheme,
+            Type = ReferenceType.SecurityScheme
+        }
+    };
+
+    // Add "Bearer" definition
+    c.AddSecurityDefinition(JwtBearerDefaults.AuthenticationScheme, jwtSecurityScheme);
 });
+
 
 var app = builder.Build();
 
-// ====================================================
-// NIEUW: DATABASE MIGRATIE & SEED LOGICA VOOR TEST 
-// ====================================================
-if (app.Environment.IsEnvironment("Test"))
+// ----------------------------------------------------
+// SEEDER-ONLY MODE
+// ----------------------------------------------------
+bool runSeeder = args.Contains("--seed");
+
+if (runSeeder)
 {
-    Console.WriteLine("--- Applying Migrations and Seeding Test Data (Test Environment) ---");
-    using (var scope = app.Services.CreateScope())
-    {
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        
-        try
-        {
-            // 1. VOER DE MIGRATIES UIT op de geconfigureerde SQLite file
-            // Dit creëert de database en het schema (tabellen, etc.)
-            db.Database.Migrate(); 
-            
-            // 2. VOEG TEST DATA TOE (Seeding)
-            // Dit is tijdelijk overgeslagen. Voeg hier later 'SeedTestData.Initialize(db);' toe.
-            
-            Console.WriteLine("Test database initialization complete (Seeding skipped).");
-        }
-        catch (Exception ex)
-        {
-            // Vang de migratiefout op en log deze, maar laat de applicatie opstarten 
-            // zodat we de foutmelding in de pipeline log kunnen zien.
-            Console.WriteLine($"Error during test database initialization: {ex.Message}");
-        }
-    }
-}
-else
-{
+    Console.WriteLine("--- Running in SEEDER-ONLY mode ---");
+
     using (var scope = app.Services.CreateScope())
     {
         var services = scope.ServiceProvider;
-        var logger = services.GetRequiredService<ILogger<Program>>();
-        var db = services.GetRequiredService<AppDbContext>();
-        var env = services.GetRequiredService<IWebHostEnvironment>();
 
-        var seedFlag = Environment.GetEnvironmentVariable("SEED_GP_DEMO");
-        var argsFlag = args?.Contains("--seed-gp-demo") ?? false;
-
-        if (env.IsDevelopment() || seedFlag == "true" || argsFlag)
+        try
         {
-            await GeneralPractitionerDemoSeeder.SeedAsync(db, logger);
+            var db = services.GetRequiredService<AppDbContext>();
+            var passwordService = services.GetRequiredService<PasswordService>();
+
+            db.Database.Migrate();
+            DatabaseSeeder.SeedAll(db, passwordService);
+
+            Console.WriteLine("Seeder complete.");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Seeder error: {ex.Message}");
+            Environment.Exit(1);
         }
     }
+
+    Environment.Exit(0);
 }
 
+// // ----------------------------------------------------
+// // TEST ENV MIGRATION + SEEDING
+// // ----------------------------------------------------
+// if (app.Environment.IsEnvironment("Test"))
+// {
+//     Console.WriteLine("--- Applying Migrations and Seeding Test DB ---");
+
+//     using (var scope = app.Services.CreateScope())
+//     {
+//         try
+//         {
+//             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+//             var passwordService = scope.ServiceProvider.GetRequiredService<PasswordService>();
+
+//             db.Database.Migrate();
+//             DatabaseSeeder.SeedAll(db, passwordService);
+
+//             Console.WriteLine("Test DB ready.");
+//         }
+//         catch (Exception ex)
+//         {
+//             Console.WriteLine($"Test DB error: {ex.Message}");
+//         }
+//     }
+// }
+// else
+// {
+//     using (var scope = app.Services.CreateScope())
+//     {
+//         var services = scope.ServiceProvider;
+//         var logger = services.GetRequiredService<ILogger<Program>>();
+//         var db = services.GetRequiredService<AppDbContext>();
+//         var env = services.GetRequiredService<IWebHostEnvironment>();
+
+//         var seedFlag = Environment.GetEnvironmentVariable("SEED_GP_DEMO");
+//         var argsFlag = args?.Contains("--seed-gp-demo") ?? false;
+
+//         // if (env.IsDevelopment() || seedFlag == "true" || argsFlag)
+//         // {
+//         //     await GeneralPractitionerDemoSeeder.SeedAsync(db, logger);
+//         // }
+//     }
+// }
 // ----------------------------------------------------
-// PIPELINE
+// MIDDLEWARE PIPELINE
 // ----------------------------------------------------
 app.UseCors("AllowVueClient");
 
@@ -143,13 +258,15 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 
+app.UseAuthentication();
 app.UseAuthorization();
+
 app.MapControllers();
 
 // ----------------------------------------------------
-// DEVELOPMENT SWAGGER
+// SWAGGER UI
 // ----------------------------------------------------
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Test")) 
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Test"))
 {
     app.UseSwagger();
     app.UseSwaggerUI(ui =>
@@ -160,21 +277,22 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Test"))
 }
 
 // ----------------------------------------------------
-// CLEAN UP SQLITE ON SHUTDOWN
+// SQLITE CLEANUP
 // ----------------------------------------------------
 app.Lifetime.ApplicationStopped.Register(() =>
 {
     if (app.Environment.IsEnvironment("Test"))
     {
         var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
+
         if (File.Exists(sqlitePath))
         {
-            try 
+            try
             {
-                File.Delete(sqlitePath); 
-                Console.WriteLine("Test database file cleaned up.");
+                File.Delete(sqlitePath);
+                Console.WriteLine("Test database cleaned up.");
             }
-            catch { /* Ignore cleanup errors */ }
+            catch { }
         }
     }
 });

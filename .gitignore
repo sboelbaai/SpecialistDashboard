@@ -4,3 +4,8 @@ obj/
 *.nuget.cache
 *.dgspec.json
 
+.hypothesis/unicode_data/
+.hypothesis/tmp/
+
+test/.hypothesis/
+test/__pycache__/
