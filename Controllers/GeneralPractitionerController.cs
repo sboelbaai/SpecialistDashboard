@@ -218,6 +218,90 @@ public class GeneralPractitionerController : ControllerBase
         return Ok(approvedResults); // 200 with approved results
     }
 
+    [Authorize]
+    [HttpGet("patients")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult> GetPatients([FromQuery] int? generalPractitionerId)
+    {
+        var gpId = generalPractitionerId ?? await GetGpIdFromClaims();
+        if (gpId == null)
+        {
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
+        }
+
+        var patients = await _context.Patients
+            .Include(p => p.User)
+            .Where(p => p.GeneralPractitionerId == gpId)
+            .Select(p => new
+            {
+                patientId = p.PatientId,
+                name = (p.User.FirstName + (string.IsNullOrEmpty(p.User.Infix) ? " " : " " + p.User.Infix + " ") + p.User.LastName).Trim()
+            })
+            .ToListAsync();
+
+        if (patients.Count == 0)
+        {
+            return NoContent();
+        }
+
+        return Ok(patients);
+    }
+
+    [Authorize]
+    [HttpGet("treatments")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> GetTreatments()
+    {
+        var treatments = await _context.Treatments
+            .Select(t => new { treatmentId = t.TreatmentId, name = t.Name })
+            .ToListAsync();
+
+        if (treatments.Count == 0)
+        {
+            return NoContent();
+        }
+
+        return Ok(treatments);
+    }
+
+    [Authorize]
+    [HttpPost("referrals")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult> CreateReferral([FromBody] Referral referral)
+    {
+        var gpId = referral.GeneralPractitionerId != 0 ? referral.GeneralPractitionerId : (int?)(await GetGpIdFromClaims());
+        if (gpId == null)
+        {
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
+        }
+
+        var patient = await _context.Patients.FirstOrDefaultAsync(p => p.PatientId == referral.PatientId);
+        if (patient == null || patient.GeneralPractitionerId != gpId)
+        {
+            return BadRequest(new { message = "Invalid patient for this general practitioner" });
+        }
+
+        var treatmentExists = await _context.Treatments.AnyAsync(t => t.TreatmentId == referral.TreatmentId);
+        if (!treatmentExists)
+        {
+            return BadRequest(new { message = "Invalid treatment" });
+        }
+
+        referral.GeneralPractitionerId = gpId.Value;
+        _context.Referrals.Add(referral);
+        await _context.SaveChangesAsync();
+
+        return Ok(new { referralId = referral.ReferralId });
+    }
+
     private async Task<int?> GetGpIdFromClaims()
     {
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
