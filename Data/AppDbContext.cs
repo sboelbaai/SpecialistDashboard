@@ -5,307 +5,299 @@ namespace Server.Data
 {
     public class AppDbContext : DbContext
     {
-        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+        public AppDbContext(DbContextOptions<AppDbContext> options)
+            : base(options) { }
 
-        public DbSet<User> Users { get; set; } = null!;
-        public DbSet<InsuranceCompany> InsuranceCompanies { get; set; } = null!;
-        public DbSet<AuthenticationToken> AuthenticationTokens { get; set; } = null!;
-        public DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
-        public DbSet<Patient> Patients { get; set; } = null!;
-        public DbSet<Specialist> Specialists { get; set; } = null!;
-        public DbSet<GeneralPractitioner> GeneralPractitioners { get; set; } = null!;
-        public DbSet<SpecialistTreatment> SpecialistTreatments { get; set; } = null!;
-        public DbSet<Treatment> Treatments { get; set; } = null!;
-        public DbSet<Referral> Referrals { get; set; } = null!;
-        public DbSet<Appointment> Appointments { get; set; } = null!;
-        public DbSet<AppointmentResultPermission> AppointmentResultPermissions { get; set; } = null!;
-        public DbSet<AuditTrail> AuditTrails { get; set; } = null!;
-        public DbSet<HealthRecord> HealthRecords { get; set; } = null!;
-        public DbSet<Bill> Bills { get; set; } = null!;
-        public DbSet<Notification> Notifications { get; set; } = null!;
-
-        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-        {
-            base.OnConfiguring(optionsBuilder);
-
-            // ----------------------------------------------------------------
-            // EF CORE 9 FIX: Ignore Pending Model Changes Warning
-            // This prevents the Seeder from crashing when running on SQLite
-            // while the model is technically configured for SQL Server.
-            // ----------------------------------------------------------------
-            optionsBuilder.ConfigureWarnings(w => 
-                w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
-        }
+        public DbSet<User> Users => Set<User>();
+        public DbSet<InsuranceCompany> InsuranceCompanies => Set<InsuranceCompany>();
+        public DbSet<AuthenticationToken> AuthenticationTokens => Set<AuthenticationToken>();
+        public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+        public DbSet<Patient> Patients => Set<Patient>();
+        public DbSet<Specialist> Specialists => Set<Specialist>();
+        public DbSet<GeneralPractitioner> GeneralPractitioners => Set<GeneralPractitioner>();
+        public DbSet<SpecialistTreatment> SpecialistTreatments => Set<SpecialistTreatment>();
+        public DbSet<Treatment> Treatments => Set<Treatment>();
+        public DbSet<Referral> Referrals => Set<Referral>();
+        public DbSet<Appointment> Appointments => Set<Appointment>();
+        public DbSet<AppointmentResultPermission> AppointmentResultPermissions => Set<AppointmentResultPermission>();
+        public DbSet<AuditTrail> AuditTrails => Set<AuditTrail>();
+        public DbSet<HealthRecord> HealthRecords => Set<HealthRecord>();
+        public DbSet<Bill> Bills => Set<Bill>();
+        public DbSet<Notification> Notifications => Set<Notification>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
 
             // ----------------------------------------------------------------
-            // 1. RELATIONSHIPS & CONSTRAINTS
+            // SpecialistTreatment (many-to-many)
             // ----------------------------------------------------------------
             modelBuilder.Entity<SpecialistTreatment>(entity =>
             {
-                entity.HasKey(st => new { st.SpecialistId, st.TreatmentId });
+                entity.HasKey(e => new { e.SpecialistId, e.TreatmentId });
 
-                entity.HasOne(st => st.Specialist)
+                entity.HasOne(e => e.Specialist)
                     .WithMany(s => s.SpecialistTreatments)
-                    .HasForeignKey(st => st.SpecialistId)
+                    .HasForeignKey(e => e.SpecialistId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(st => st.Treatment)
+                entity.HasOne(e => e.Treatment)
                     .WithMany(t => t.SpecialistTreatments)
-                    .HasForeignKey(st => st.TreatmentId)
+                    .HasForeignKey(e => e.TreatmentId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
+            // ----------------------------------------------------------------
+            // User relations
+            // ----------------------------------------------------------------
             modelBuilder.Entity<GeneralPractitioner>(entity =>
             {
-                entity.HasOne(gp => gp.User)
+                entity.HasOne(e => e.User)
                     .WithOne(u => u.GeneralPractitioner)
-                    .HasForeignKey<GeneralPractitioner>(gp => gp.UserId)
+                    .HasForeignKey<GeneralPractitioner>(e => e.UserId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<Specialist>(entity =>
             {
-                entity.HasOne(s => s.User)
+                entity.HasOne(e => e.User)
                     .WithOne(u => u.Specialist)
-                    .HasForeignKey<Specialist>(s => s.UserId)
+                    .HasForeignKey<Specialist>(e => e.UserId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.Property(s => s.Specialty).HasColumnType("nvarchar(50)").IsRequired();
+                entity.Property(e => e.Specialty)
+                    .HasMaxLength(50)
+                    .IsRequired();
             });
 
+            // ----------------------------------------------------------------
+            // Patient
+            // ----------------------------------------------------------------
             modelBuilder.Entity<Patient>(entity =>
             {
-                entity.HasOne(p => p.User)
+                entity.HasOne(e => e.User)
                     .WithMany(u => u.Patients)
-                    .HasForeignKey(p => p.UserId)
+                    .HasForeignKey(e => e.UserId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(p => p.GeneralPractitioner)
-                   .WithMany(gp => gp.Patients)
-                   .HasForeignKey(p => p.GeneralPractitionerId)
-                   .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.GeneralPractitioner)
+                    .WithMany(gp => gp.Patients)
+                    .HasForeignKey(e => e.GeneralPractitionerId)
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(p => p.InsuranceCompany)
+                entity.HasOne(e => e.InsuranceCompany)
                     .WithMany(ic => ic.Patients)
-                    .HasForeignKey(p => p.InsuranceCompanyId)
+                    .HasForeignKey(e => e.InsuranceCompanyId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
+            // ----------------------------------------------------------------
+            // Tokens
+            // ----------------------------------------------------------------
             modelBuilder.Entity<RefreshToken>(entity =>
             {
-                entity.HasOne(rt => rt.User)
+                entity.HasOne(e => e.User)
                     .WithMany(u => u.RefreshTokens)
-                    .HasForeignKey(rt => rt.UserId)
+                    .HasForeignKey(e => e.UserId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.Property(rt => rt.ExpiresAt).HasColumnType("datetime2");
-                entity.Property(rt => rt.Token).HasColumnType("nvarchar(300)").IsRequired();
+                entity.Property(e => e.Token)
+                    .HasMaxLength(300)
+                    .IsRequired();
             });
 
             modelBuilder.Entity<AuthenticationToken>(entity =>
             {
-                entity.HasOne(at => at.User)
+                entity.HasOne(e => e.User)
                     .WithMany(u => u.AuthenticationTokens)
-                    .HasForeignKey(at => at.UserId)
+                    .HasForeignKey(e => e.UserId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
+            // ----------------------------------------------------------------
+            // Notification
+            // ----------------------------------------------------------------
             modelBuilder.Entity<Notification>(entity =>
             {
-                entity.HasOne(n => n.User)
+                entity.HasOne(e => e.User)
                     .WithMany(u => u.Notifications)
-                    .HasForeignKey(n => n.UserId)
+                    .HasForeignKey(e => e.UserId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.Property(n => n.Title).HasColumnType("nvarchar(100)");
-                entity.Property(n => n.Message).HasColumnType("nvarchar(500)");
-                entity.Property(n => n.Type).HasColumnType("nvarchar(50)");
-                entity.Property(n => n.CreatedAt).HasColumnType("datetime2").IsRequired();
-                entity.Property(n => n.ReadAt).HasColumnType("datetime2");
+                entity.Property(e => e.Title).HasMaxLength(100);
+                entity.Property(e => e.Message).HasMaxLength(500);
+                entity.Property(e => e.Type).HasMaxLength(50);
+                entity.Property(e => e.CreatedAt).IsRequired();
             });
 
+            // ----------------------------------------------------------------
+            // AuditTrail
+            // ----------------------------------------------------------------
             modelBuilder.Entity<AuditTrail>(entity =>
             {
-                entity.HasOne(a => a.User)
+                entity.HasOne(e => e.User)
                     .WithMany(u => u.AuditTrails)
-                    .HasForeignKey(a => a.UserId)
+                    .HasForeignKey(e => e.UserId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.Property(a => a.Action).HasColumnType("nvarchar(100)");
-                entity.Property(a => a.OccurredAt).HasColumnType("datetime2");
+                entity.Property(e => e.Action).HasMaxLength(100);
             });
 
+            // ----------------------------------------------------------------
+            // Referral
+            // ----------------------------------------------------------------
             modelBuilder.Entity<Referral>(entity =>
             {
-                entity.HasOne(r => r.GeneralPractitioner)
+                entity.HasOne(e => e.GeneralPractitioner)
                     .WithMany(gp => gp.Referrals)
-                    .HasForeignKey(r => r.GeneralPractitionerId)
+                    .HasForeignKey(e => e.GeneralPractitionerId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(r => r.Patient)
+                entity.HasOne(e => e.Patient)
                     .WithMany(p => p.Referrals)
-                    .HasForeignKey(r => r.PatientId)
+                    .HasForeignKey(e => e.PatientId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(r => r.Treatment)
+                entity.HasOne(e => e.Treatment)
                     .WithMany(t => t.Referrals)
-                    .HasForeignKey(r => r.TreatmentId)
+                    .HasForeignKey(e => e.TreatmentId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
+            // ----------------------------------------------------------------
+            // Appointment
+            // ----------------------------------------------------------------
             modelBuilder.Entity<Appointment>(entity =>
             {
-                entity.HasOne(a => a.Treatment)
+                entity.HasOne(e => e.Treatment)
                     .WithMany(t => t.Appointments)
-                    .HasForeignKey(a => a.TreatmentId)
+                    .HasForeignKey(e => e.TreatmentId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(a => a.Specialist)
+                entity.HasOne(e => e.Specialist)
                     .WithMany(s => s.Appointments)
-                    .HasForeignKey(a => a.SpecialistId)
+                    .HasForeignKey(e => e.SpecialistId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(a => a.Patient)
+                entity.HasOne(e => e.Patient)
                     .WithMany(p => p.Appointments)
-                    .HasForeignKey(a => a.PatientId)
+                    .HasForeignKey(e => e.PatientId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(a => a.InsuranceCompany)
+                entity.HasOne(e => e.InsuranceCompany)
                     .WithMany(ic => ic.Appointments)
-                    .HasForeignKey(a => a.InsuranceCompanyId)
+                    .HasForeignKey(e => e.InsuranceCompanyId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(a => a.Referral)
+                entity.HasOne(e => e.Referral)
                     .WithMany(r => r.Appointments)
-                    .HasForeignKey(a => a.ReferralId)
+                    .HasForeignKey(e => e.ReferralId)
                     .OnDelete(DeleteBehavior.SetNull);
 
-                entity.Property(a => a.Status).HasColumnType("nvarchar(50)").IsRequired();
-                entity.Property(a => a.ScheduledAt).HasColumnType("datetime2");
-                entity.Property(a => a.Results).HasColumnType("nvarchar(max)");
+                entity.Property(e => e.Status)
+                    .HasMaxLength(50)
+                    .IsRequired();
             });
 
+            // ----------------------------------------------------------------
+            // Bill
+            // ----------------------------------------------------------------
             modelBuilder.Entity<Bill>(entity =>
             {
-                entity.HasOne(b => b.Appointment)
+                entity.HasOne(e => e.Appointment)
                     .WithOne(a => a.Bill)
-                    .HasForeignKey<Bill>(b => b.AppointmentId)
+                    .HasForeignKey<Bill>(e => e.AppointmentId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.Property(b => b.PaymentStatus).HasColumnType("nvarchar(50)").IsRequired();
+                entity.Property(e => e.PaymentStatus)
+                    .HasMaxLength(50)
+                    .IsRequired();
             });
 
+            // ----------------------------------------------------------------
+            // AppointmentResultPermission
+            // ----------------------------------------------------------------
             modelBuilder.Entity<AppointmentResultPermission>(entity =>
             {
-                entity.HasOne(p => p.Appointment)
+                entity.HasOne(e => e.Appointment)
                     .WithMany(a => a.ResultPermissions)
-                    .HasForeignKey(p => p.AppointmentId)
+                    .HasForeignKey(e => e.AppointmentId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(p => p.Sender)
+                entity.HasOne(e => e.Sender)
                     .WithMany()
-                    .HasForeignKey(p => p.SenderId)
+                    .HasForeignKey(e => e.SenderId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(p => p.Receiver)
+                entity.HasOne(e => e.Receiver)
                     .WithMany()
-                    .HasForeignKey(p => p.ReceiverId)
+                    .HasForeignKey(e => e.ReceiverId)
                     .OnDelete(DeleteBehavior.Restrict);
-
-                entity.Property(p => p.PermissionGivenAt).HasColumnType("datetime2");
             });
 
+            // ----------------------------------------------------------------
+            // HealthRecord
+            // ----------------------------------------------------------------
             modelBuilder.Entity<HealthRecord>(entity =>
             {
-                entity.HasOne(h => h.GeneralPractitioner)
+                entity.HasOne(e => e.GeneralPractitioner)
                     .WithMany(gp => gp.HealthRecords)
-                    .HasForeignKey(h => h.GeneralPractitionerId)
+                    .HasForeignKey(e => e.GeneralPractitionerId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(h => h.Specialist)
+                entity.HasOne(e => e.Specialist)
                     .WithMany(s => s.HealthRecords)
-                    .HasForeignKey(h => h.SpecialistId)
+                    .HasForeignKey(e => e.SpecialistId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(h => h.Patient)
+                entity.HasOne(e => e.Patient)
                     .WithMany(p => p.HealthRecords)
-                    .HasForeignKey(h => h.PatientId)
+                    .HasForeignKey(e => e.PatientId)
                     .OnDelete(DeleteBehavior.Restrict);
-
-                entity.Property(h => h.Content).HasColumnType("nvarchar(max)");
-                entity.Property(h => h.PermissionGivenAt).HasColumnType("datetime2");
             });
 
+            // ----------------------------------------------------------------
+            // Treatment
+            // ----------------------------------------------------------------
             modelBuilder.Entity<Treatment>(entity =>
             {
-                entity.Property(t => t.Price)
-                    .HasColumnType("decimal(8,2)");
-                entity.Property(t => t.Name).HasColumnType("nvarchar(100)").IsRequired();
-                entity.Property(t => t.DurationInMinutes).HasColumnType("int").IsRequired();
-                entity.Property(t => t.Description).HasColumnType("nvarchar(max)");
+                entity.Property(e => e.Price)
+                    .HasPrecision(8, 2);
+
+                entity.Property(e => e.Name)
+                    .HasMaxLength(100)
+                    .IsRequired();
             });
 
+            // ----------------------------------------------------------------
+            // InsuranceCompany
+            // ----------------------------------------------------------------
             modelBuilder.Entity<InsuranceCompany>(entity =>
             {
-                entity.Property(ic => ic.Name).HasColumnType("nvarchar(100)").IsRequired();
+                entity.Property(e => e.Name)
+                    .HasMaxLength(100)
+                    .IsRequired();
             });
 
+            // ----------------------------------------------------------------
+            // User
+            // ----------------------------------------------------------------
             modelBuilder.Entity<User>(entity =>
             {
-                entity.Property(u => u.FirstName).HasColumnType("nvarchar(50)").IsRequired();
-                entity.Property(u => u.Infix).HasColumnType("nvarchar(20)");
-                entity.Property(u => u.LastName).HasColumnType("nvarchar(50)").IsRequired();
-                entity.Property(u => u.Street).HasColumnType("nvarchar(100)");
-                entity.Property(u => u.HouseNumber).HasColumnType("nvarchar(10)");
-                entity.Property(u => u.City).HasColumnType("nvarchar(50)");
-                entity.Property(u => u.ZipCode).HasColumnType("nvarchar(20)");
-                entity.Property(u => u.Email).HasColumnType("nvarchar(100)").IsRequired();
-                entity.Property(u => u.PhoneNumber).HasColumnType("nvarchar(20)");
-                entity.Property(u => u.DateOfBirth).HasColumnType("date");
-                entity.Property(u => u.PasswordHash).HasColumnType("nvarchar(300)").IsRequired();
-                entity.Property(u => u.Role).HasColumnType("nvarchar(50)").IsRequired();
+                entity.Property(e => e.FirstName).HasMaxLength(50).IsRequired();
+                entity.Property(e => e.Infix).HasMaxLength(20);
+                entity.Property(e => e.LastName).HasMaxLength(50).IsRequired();
+                entity.Property(e => e.Street).HasMaxLength(100);
+                entity.Property(e => e.HouseNumber).HasMaxLength(10);
+                entity.Property(e => e.City).HasMaxLength(50);
+                entity.Property(e => e.ZipCode).HasMaxLength(20);
+                entity.Property(e => e.Email).HasMaxLength(100).IsRequired();
+                entity.Property(e => e.PhoneNumber).HasMaxLength(20);
+                entity.Property(e => e.PasswordHash).HasMaxLength(300).IsRequired();
+                entity.Property(e => e.Role).HasMaxLength(50).IsRequired();
 
-                entity.HasIndex(u => u.Email).IsUnique();
+                entity.HasIndex(e => e.Email).IsUnique();
             });
-
-            // ----------------------------------------------------------------
-            // 2. DYNAMIC SQLITE COMPATIBILITY OVERRIDE
-            // ----------------------------------------------------------------
-            if (Database.IsSqlite())
-            {
-                foreach (var entity in modelBuilder.Model.GetEntityTypes())
-                {
-                    foreach (var property in entity.GetProperties())
-                    {
-                        // Fix for AUTOINCREMENT on SQLite
-                        if (property.IsPrimaryKey() && property.ClrType == typeof(int))
-                        {
-                            property.SetColumnType("INTEGER");
-                        }
-
-                        var currentType = property.GetColumnType();
-
-                        if (currentType != null)
-                        {
-                            // Fix for nvarchar (near "max" error)
-                            if (currentType.Contains("nvarchar"))
-                            {
-                                property.SetColumnType("TEXT");
-                            }
-
-                            // Fix for SQL Server dates
-                            if (currentType == "datetime2" || currentType == "date")
-                            {
-                                property.SetColumnType("TEXT");
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

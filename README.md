@@ -33,21 +33,7 @@ The `appsettings.json` and Docker container are configured to use the following 
 | **User ID** | `sa` |
 | **Password** | `Root1234!` |
 
-Once the database container is running:
 
-1.  Run the migrations:
-    ```bash
-    dotnet ef database update
-    ```
-
-<<<<<<< HEAD
-2. Run the seeders:
-   ```bash
-    dotnet run -- --seed
-    ```
-
-=======
->>>>>>> 8a1098f43ded4d71e1a590bfacee2d5ccac28632
 ### Step 2: Run the API
 
  You can start the Web API.
@@ -61,6 +47,15 @@ Once the database container is running:
     ```bash
     dotnet run
     ```
+
+When the application is runing the migrations wil run automatically
+
+1. When the application has migrated, you can run the seeders whit:
+   
+     ```bash
+    dotnet run -- --seed
+    ```
+
 
 ## 📚 API Documentation
 
