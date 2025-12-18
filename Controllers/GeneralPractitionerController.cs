@@ -1,8 +1,11 @@
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Server.Data;
 using Server.Models;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 namespace Server.Controllers;
 
@@ -18,7 +21,31 @@ public class GeneralPractitionerController : ControllerBase
         _context = context;
         _logger = logger;
     }
+    
+    // GET: api/Auth/GeneralPractitioner
+    // === REPORT COMMENT START ===
+    // DESCRIPTION: Retrieves all general practitioners' names.
+    // EXPECTED_OUTCOME: Successful status code (200).
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // === REPORT COMMENT END ===
+    [HttpGet]
+    public async Task<IActionResult> GetGeneralPractitioners()
+    {
+        var practitioners = await _context.GeneralPractitioners
+            .Include(gp => gp.User)
+            .Select(gp => new
+            { gp.GeneralPractitionerId, gp.User.FirstName, gp.User.Infix, gp.User.LastName })
+            .ToListAsync();
 
+        if (practitioners.Count < 1)
+        {
+            return NoContent();
+        }
+        
+        return Ok(practitioners);
+    }
+
+    [Authorize]
     [HttpGet("recent-dossier-requests", Name = "GetRecentDossierRequests")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -35,6 +62,14 @@ public class GeneralPractitionerController : ControllerBase
         // TEST_FILE: Controllers/GeneralPractitionerController.cs
         // === REPORT COMMENT END ===
         
+        // Extract userId from the access token
+        var generalPractitionerId = await GetGpIdFromClaims();
+        
+        if (generalPractitionerId == null)
+        {
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
+        }
+        
         var recentRequests = await _context.HealthRecords
             .Include(hr => hr.Patient)
                 .ThenInclude(p => p.User)
@@ -42,8 +77,8 @@ public class GeneralPractitionerController : ControllerBase
                 .ThenInclude(s => s.User)
             .Include(hr => hr.GeneralPractitioner)
                 .ThenInclude(gp => gp.User)
+            .Where(hr => hr.GeneralPractitionerId == generalPractitionerId)
             .OrderByDescending(hr => hr.PermissionGivenAt)
-            .Take(5)
             .Select(hr => new {
                 healthRecordId = hr.HealthRecordId,
                 content = hr.Content,
@@ -74,6 +109,7 @@ public class GeneralPractitionerController : ControllerBase
         return Ok(recentRequests); // 200 with flattened data
     }
 
+    [Authorize]
     [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Appointment>))]
@@ -81,7 +117,7 @@ public class GeneralPractitionerController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch([FromQuery] int? generalPractitionerId = null)
+    public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch()
     {
         // === REPORT COMMENT START ===
         // DESCRIPTION: Retrieves the 5 most recent completed research appointments (with results), filtered by General Practitioner.
@@ -93,20 +129,16 @@ public class GeneralPractitionerController : ControllerBase
         //   - 500 Error: Unexpected server error
         // TEST_FILE: Controllers/GeneralPractitionerController.cs
         // === REPORT COMMENT END ===
-        // Require GP id, return 401 if missing
-        if (!generalPractitionerId.HasValue)
+        
+        // Extract userId from the access token
+        var generalPractitionerId = await GetGpIdFromClaims();
+        
+        if (generalPractitionerId == null)
         {
-            return Unauthorized(new { message = "generalPractitionerId is required" });
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
         }
-
-        // Validate GP id
-        var gpExists = await _context.GeneralPractitioners
-            .AnyAsync(gp => gp.GeneralPractitionerId == generalPractitionerId.Value);
-        if (!gpExists)
-        {
-            return NotFound(new { message = $"General Practitioner with id {generalPractitionerId.Value} not found." }); // 404 when GP doesn't exist
-        }
-
+        // TODO: Use generalPractitionerId to filter appointments
+        
         var query = _context.Appointments
             .Include(a => a.Patient)
                 .ThenInclude(p => p.User)
@@ -115,11 +147,10 @@ public class GeneralPractitionerController : ControllerBase
             .Include(a => a.Treatment)
             .Where(a => a.Results != null || a.Status == "Completed");
 
-        query = query.Where(a => a.Patient.GeneralPractitionerId == generalPractitionerId.Value);
+        query = query.Where(a => a.Patient.GeneralPractitionerId == generalPractitionerId);
 
         var recentCompleted = await query
             .OrderByDescending(a => a.ScheduledAt)
-            .Take(5)
             .ToListAsync();
 
         if (recentCompleted.Count == 0)
@@ -130,120 +161,72 @@ public class GeneralPractitionerController : ControllerBase
         return Ok(recentCompleted); // 200 with data
     }
 
-    [HttpGet("patients", Name = "GetGpPatients")]
+    [Authorize]
+    [HttpGet("approved-research-results", Name = "GetApprovedResearchResults")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult> GetGpPatients([FromQuery] int? generalPractitionerId = null)
+    public async Task<ActionResult> GetApprovedResearchResults()
     {
-        // Require GP id
-        if (!generalPractitionerId.HasValue)
-        {
-            return Unauthorized(new { message = "generalPractitionerId is required" });
-        }
-
-        // Validate GP id
-        var gpExists = await _context.GeneralPractitioners
-            .AnyAsync(gp => gp.GeneralPractitionerId == generalPractitionerId.Value);
-        if (!gpExists)
-        {
-            return NotFound(new { message = $"General Practitioner with id {generalPractitionerId.Value} not found." });
-        }
-
-        var patients = await _context.Patients
-            .Include(p => p.User)
-            .Where(p => p.GeneralPractitionerId == generalPractitionerId.Value)
-            .Select(p => new
-            {
-                patientId = p.PatientId,
-                name = (p.User.FirstName + (string.IsNullOrEmpty(p.User.Infix) ? " " : " " + p.User.Infix + " ") + p.User.LastName).Trim()
+        // === REPORT COMMENT START ===
+        // DESCRIPTION: Retrieves research results where permission has been given (PermissionGivenAt is not null).
+        // EXPECTED_OUTCOME:
+        //   - 200 OK: List of Appointments with approved results
+        //   - 204 No Content: No approved research results found
+        //   - 500 Error: Unexpected server error
+        // TEST_FILE: Controllers/GeneralPractitionerController.cs
+        // === REPORT COMMENT END ===
+        
+        var approvedResults = await _context.AppointmentResultPermissions
+            .Where(arp => arp.PermissionGivenAt != null)
+            .Include(arp => arp.Appointment)
+                .ThenInclude(a => a.Patient)
+                    .ThenInclude(p => p.User)
+            .Include(arp => arp.Appointment)
+                .ThenInclude(a => a.Specialist)
+                    .ThenInclude(s => s.User)
+            .Include(arp => arp.Appointment)
+                .ThenInclude(a => a.Treatment)
+            .Select(arp => new {
+                appointmentId = arp.Appointment.AppointmentId,
+                permissionGivenAt = arp.PermissionGivenAt,
+                patient = new {
+                    user = new {
+                        name = (arp.Appointment.Patient.User.FirstName + (string.IsNullOrEmpty(arp.Appointment.Patient.User.Infix) ? " " : " " + arp.Appointment.Patient.User.Infix + " ") + arp.Appointment.Patient.User.LastName).Trim()
+                    }
+                },
+                specialist = new {
+                    user = new {
+                        name = (arp.Appointment.Specialist.User.FirstName + (string.IsNullOrEmpty(arp.Appointment.Specialist.User.Infix) ? " " : " " + arp.Appointment.Specialist.User.Infix + " ") + arp.Appointment.Specialist.User.LastName).Trim()
+                    }
+                },
+                treatment = new {
+                    name = arp.Appointment.Treatment.Name
+                },
+                results = arp.Appointment.Results,
+                scheduledAt = arp.Appointment.ScheduledAt
             })
-            .OrderBy(p => p.name)
+            .OrderByDescending(a => a.scheduledAt)
             .ToListAsync();
 
-        if (patients.Count == 0)
+        if (approvedResults.Count == 0)
         {
-            return NoContent();
+            return NoContent(); // 204 when no approved results
         }
 
-        return Ok(patients);
+        return Ok(approvedResults); // 200 with approved results
     }
 
-    [HttpGet("treatments", Name = "GetTreatments")]
-    [Produces("application/json")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> GetTreatments()
+    private async Task<int?> GetGpIdFromClaims()
     {
-        var treatments = await _context.Treatments
-            .Select(t => new { treatmentId = t.TreatmentId, name = t.Name })
-            .OrderBy(t => t.name)
-            .ToListAsync();
-
-        if (treatments.Count == 0)
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId))
         {
-            return NoContent();
+            return null;
         }
 
-        return Ok(treatments);
-    }
-
-    public class CreateReferralRequest
-    {
-        public int GeneralPractitionerId { get; set; }
-        public int PatientId { get; set; }
-        public int TreatmentId { get; set; }
-    }
-
-    [HttpPost("referrals", Name = "CreateReferral")]
-    [Produces("application/json")]
-    [ProducesResponseType(StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> CreateReferral([FromBody] CreateReferralRequest request)
-    {
-        if (request.GeneralPractitionerId <= 0 || request.PatientId <= 0 || request.TreatmentId <= 0)
-        {
-            return BadRequest(new { message = "generalPractitionerId, patientId en treatmentId zijn verplicht" });
-        }
-
-        var gpExists = await _context.GeneralPractitioners.AnyAsync(gp => gp.GeneralPractitionerId == request.GeneralPractitionerId);
-        if (!gpExists)
-        {
-            return NotFound(new { message = $"General Practitioner with id {request.GeneralPractitionerId} not found." });
-        }
-
-        var patient = await _context.Patients.FirstOrDefaultAsync(p => p.PatientId == request.PatientId && p.GeneralPractitionerId == request.GeneralPractitionerId);
-        if (patient == null)
-        {
-            return NotFound(new { message = $"Patient {request.PatientId} niet gekoppeld aan huisarts {request.GeneralPractitionerId}." });
-        }
-
-        var treatment = await _context.Treatments.FirstOrDefaultAsync(t => t.TreatmentId == request.TreatmentId);
-        if (treatment == null)
-        {
-            return NotFound(new { message = $"Treatment {request.TreatmentId} niet gevonden." });
-        }
-
-        var referral = new Referral
-        {
-            GeneralPractitionerId = request.GeneralPractitionerId,
-            PatientId = request.PatientId,
-            TreatmentId = request.TreatmentId
-        };
-
-        _context.Referrals.Add(referral);
-        await _context.SaveChangesAsync();
-
-        return CreatedAtRoute("CreateReferral", new { id = referral.ReferralId }, new
-        {
-            referralId = referral.ReferralId,
-            generalPractitionerId = referral.GeneralPractitionerId,
-            patientId = referral.PatientId,
-            treatmentId = referral.TreatmentId
-        });
+        var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
+        return gpForUser?.GeneralPractitionerId;
     }
 }

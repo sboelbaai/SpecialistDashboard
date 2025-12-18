@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Server.Migrations
 {
     /// <inheritdoc />
-    public partial class InitialDb : Migration
+    public partial class InitialCreate : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -50,9 +50,10 @@ namespace Server.Migrations
                     Infix = table.Column<string>(type: "nvarchar(20)", nullable: true),
                     LastName = table.Column<string>(type: "nvarchar(50)", nullable: false),
                     Street = table.Column<string>(type: "nvarchar(100)", nullable: true),
+                    HouseNumber = table.Column<string>(type: "nvarchar(10)", nullable: true),
                     City = table.Column<string>(type: "nvarchar(50)", nullable: true),
                     ZipCode = table.Column<string>(type: "nvarchar(20)", nullable: true),
-                    Email = table.Column<string>(type: "nvarchar(100)", nullable: false),
+                    Email = table.Column<string>(type: "nvarchar(100)", maxLength: 255, nullable: false),
                     PhoneNumber = table.Column<string>(type: "nvarchar(20)", nullable: true),
                     DateOfBirth = table.Column<DateOnly>(type: "date", nullable: true),
                     PasswordHash = table.Column<string>(type: "nvarchar(300)", nullable: false),
@@ -194,7 +195,8 @@ namespace Server.Migrations
                     PatientId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     UserId = table.Column<int>(type: "int", nullable: false),
-                    GeneralPractitionerId = table.Column<int>(type: "int", nullable: false)
+                    GeneralPractitionerId = table.Column<int>(type: "int", nullable: false),
+                    InsuranceCompanyId = table.Column<int>(type: "int", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -204,6 +206,12 @@ namespace Server.Migrations
                         column: x => x.GeneralPractitionerId,
                         principalTable: "GeneralPractitioners",
                         principalColumn: "GeneralPractitionerId",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Patients_InsuranceCompanies_InsuranceCompanyId",
+                        column: x => x.InsuranceCompanyId,
+                        principalTable: "InsuranceCompanies",
+                        principalColumn: "InsuranceCompanyId",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_Patients_Users_UserId",
@@ -497,6 +505,11 @@ namespace Server.Migrations
                 column: "GeneralPractitionerId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Patients_InsuranceCompanyId",
+                table: "Patients",
+                column: "InsuranceCompanyId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Patients_UserId",
                 table: "Patients",
                 column: "UserId");
@@ -570,9 +583,6 @@ namespace Server.Migrations
                 name: "Appointments");
 
             migrationBuilder.DropTable(
-                name: "InsuranceCompanies");
-
-            migrationBuilder.DropTable(
                 name: "Referrals");
 
             migrationBuilder.DropTable(
@@ -586,6 +596,9 @@ namespace Server.Migrations
 
             migrationBuilder.DropTable(
                 name: "GeneralPractitioners");
+
+            migrationBuilder.DropTable(
+                name: "InsuranceCompanies");
 
             migrationBuilder.DropTable(
                 name: "Users");
