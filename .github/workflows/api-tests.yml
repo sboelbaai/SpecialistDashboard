@@ -43,8 +43,7 @@ jobs:
       - name: Restore & Build API
         run: |
           dotnet restore Server.csproj
-          dotnet build Server.csproj -c Release
-
+          dotnet build Server.csproj -c Release -warnaserror
       # ----------------------------------------------------------------
       # Setup dotnet-ef tool
       # ----------------------------------------------------------------
