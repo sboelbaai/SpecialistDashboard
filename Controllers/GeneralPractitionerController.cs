@@ -120,10 +120,10 @@ public class GeneralPractitionerController : ControllerBase
     public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch()
     {
         // === REPORT COMMENT START ===
-        // DESCRIPTION: Retrieves the 5 most recent completed research appointments (with results), filtered by General Practitioner.
+        // DESCRIPTION: Retrieves completed research appointments where the GP has NOT yet received permission to view results.
         // EXPECTED_OUTCOME:
-        //   - 200 OK: Up to 5 Appointment records including Patient, Specialist, Treatment, and Results
-        //   - 204 No Content: No completed research found for the given GP
+        //   - 200 OK: Appointment records without permission granted to this GP
+        //   - 204 No Content: No completed research found without permission for the given GP
         //   - 401 Unauthorized: Missing required generalPractitionerId
         //   - 404 Not Found: Provided generalPractitionerId does not exist
         //   - 500 Error: Unexpected server error
@@ -137,19 +137,21 @@ public class GeneralPractitionerController : ControllerBase
         {
             return Unauthorized(new { message = "Missing or invalid user identity in access token" });
         }
-        // TODO: Use generalPractitionerId to filter appointments
         
-        var query = _context.Appointments
+        // Get completed appointments where the patient belongs to this GP
+        // AND where there is NO permission granted to this GP yet
+        var recentCompleted = await _context.Appointments
             .Include(a => a.Patient)
                 .ThenInclude(p => p.User)
             .Include(a => a.Specialist)
                 .ThenInclude(s => s.User)
             .Include(a => a.Treatment)
-            .Where(a => a.Results != null || a.Status == "Completed");
-
-        query = query.Where(a => a.Patient.GeneralPractitionerId == generalPractitionerId);
-
-        var recentCompleted = await query
+            .Where(a => (a.Results != null || a.Status == "Completed") 
+                     && a.Patient.GeneralPractitionerId == generalPractitionerId
+                     && !_context.AppointmentResultPermissions.Any(arp => 
+                         arp.AppointmentId == a.AppointmentId 
+                         && arp.ReceiverId == generalPractitionerId
+                         && arp.PermissionGivenAt != null))
             .OrderByDescending(a => a.ScheduledAt)
             .ToListAsync();
 
@@ -170,16 +172,25 @@ public class GeneralPractitionerController : ControllerBase
     public async Task<ActionResult> GetApprovedResearchResults()
     {
         // === REPORT COMMENT START ===
-        // DESCRIPTION: Retrieves research results where permission has been given (PermissionGivenAt is not null).
+        // DESCRIPTION: Retrieves research results where permission has been given (PermissionGivenAt is not null), filtered by ReceiverId.
         // EXPECTED_OUTCOME:
-        //   - 200 OK: List of Appointments with approved results
-        //   - 204 No Content: No approved research results found
+        //   - 200 OK: List of Appointments with approved results for the logged-in GP
+        //   - 204 No Content: No approved research results found for the GP
+        //   - 401 Unauthorized: Missing or invalid user identity
         //   - 500 Error: Unexpected server error
         // TEST_FILE: Controllers/GeneralPractitionerController.cs
         // === REPORT COMMENT END ===
         
+        // Extract GP ID from the access token
+        var generalPractitionerId = await GetGpIdFromClaims();
+        
+        if (generalPractitionerId == null)
+        {
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
+        }
+        
         var approvedResults = await _context.AppointmentResultPermissions
-            .Where(arp => arp.PermissionGivenAt != null)
+            .Where(arp => arp.PermissionGivenAt != null && arp.ReceiverId == generalPractitionerId)
             .Include(arp => arp.Appointment)
                 .ThenInclude(a => a.Patient)
                     .ThenInclude(p => p.User)
