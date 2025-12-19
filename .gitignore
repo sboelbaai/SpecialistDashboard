@@ -9,3 +9,4 @@ obj/
 
 test/.hypothesis/
 test/__pycache__/
+/Migrations/
