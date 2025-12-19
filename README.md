@@ -1,4 +1,4 @@
-```markdown
+
 # 🌌 ASP.NET Web API Backend
 
 This is the **backend API** for the application, built with **ASP.NET Core 9.0**.
@@ -104,7 +104,7 @@ docker-compose down
 ## 🧰 Project Structure
 
 ```
-/Backend
+/Server
 │
 ├─ Controllers/   # API controllers
 ├─ Models/        # Data models
