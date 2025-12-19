@@ -12,3 +12,6 @@ test/__pycache__/
 
 .vs/
 .idea/
+
+/Migrations/
+
