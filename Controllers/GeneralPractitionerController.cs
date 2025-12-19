@@ -79,34 +79,35 @@ public class GeneralPractitionerController : ControllerBase
                 .ThenInclude(gp => gp.User)
             .Where(hr => hr.GeneralPractitionerId == generalPractitionerId)
             .OrderByDescending(hr => hr.PermissionGivenAt)
-            .Select(hr => new {
-                healthRecordId = hr.HealthRecordId,
-                content = hr.Content,
-                permissionGivenAt = hr.PermissionGivenAt,
-                patient = new {
-                    user = new {
-                        name = (hr.Patient.User.FirstName + (string.IsNullOrEmpty(hr.Patient.User.Infix) ? " " : " " + hr.Patient.User.Infix + " ") + hr.Patient.User.LastName).Trim()
-                    }
-                },
-                specialist = new {
-                    user = new {
-                        name = (hr.Specialist.User.FirstName + (string.IsNullOrEmpty(hr.Specialist.User.Infix) ? " " : " " + hr.Specialist.User.Infix + " ") + hr.Specialist.User.LastName).Trim()
-                    }
-                },
-                generalPractitioner = new {
-                    user = new {
-                        name = (hr.GeneralPractitioner.User.FirstName + (string.IsNullOrEmpty(hr.GeneralPractitioner.User.Infix) ? " " : " " + hr.GeneralPractitioner.User.Infix + " ") + hr.GeneralPractitioner.User.LastName).Trim()
-                    }
-                }
-            })
             .ToListAsync();
+        
+        var result = recentRequests.Select(hr => new {
+            healthRecordId = hr.HealthRecordId,
+            content = hr.Content,
+            permissionGivenAt = hr.PermissionGivenAt,
+            patient = new {
+                user = new {
+                    name = ((hr.Patient?.User?.FirstName ?? "") + (string.IsNullOrEmpty(hr.Patient?.User?.Infix) ? " " : " " + hr.Patient?.User?.Infix + " ") + (hr.Patient?.User?.LastName ?? "")).Trim()
+                }
+            },
+            specialist = new {
+                user = new {
+                    name = ((hr.Specialist?.User?.FirstName ?? "") + (string.IsNullOrEmpty(hr.Specialist?.User?.Infix) ? " " : " " + hr.Specialist?.User?.Infix + " ") + (hr.Specialist?.User?.LastName ?? "")).Trim()
+                }
+            },
+            generalPractitioner = new {
+                user = new {
+                    name = ((hr.GeneralPractitioner?.User?.FirstName ?? "") + (string.IsNullOrEmpty(hr.GeneralPractitioner?.User?.Infix) ? " " : " " + hr.GeneralPractitioner?.User?.Infix + " ") + (hr.GeneralPractitioner?.User?.LastName ?? "")).Trim()
+                }
+            }
+        }).ToList();
 
-        if (recentRequests.Count == 0)
+        if (result.Count == 0)
         {
             return NoContent(); // 204 when no recent dossier requests
         }
 
-        return Ok(recentRequests); // 200 with flattened data
+        return Ok(result); // 200 with flattened data
     }
 
     [Authorize]
@@ -190,33 +191,33 @@ public class GeneralPractitionerController : ControllerBase
         }
         
         var approvedResults = await _context.AppointmentResultPermissions
-            .Where(arp => arp.PermissionGivenAt != null && arp.ReceiverId == generalPractitionerId)
-            .Include(arp => arp.Appointment)
+            .Where(arp => arp.PermissionGivenAt != null && arp.ReceiverId == generalPractitionerId && arp.Appointment != null)
+            .Include(arp => arp.Appointment!)
                 .ThenInclude(a => a.Patient)
                     .ThenInclude(p => p.User)
-            .Include(arp => arp.Appointment)
+            .Include(arp => arp.Appointment!)
                 .ThenInclude(a => a.Specialist)
                     .ThenInclude(s => s.User)
-            .Include(arp => arp.Appointment)
+            .Include(arp => arp.Appointment!)
                 .ThenInclude(a => a.Treatment)
             .Select(arp => new {
-                appointmentId = arp.Appointment.AppointmentId,
+                appointmentId = arp.Appointment!.AppointmentId,
                 permissionGivenAt = arp.PermissionGivenAt,
                 patient = new {
                     user = new {
-                        name = (arp.Appointment.Patient.User.FirstName + (string.IsNullOrEmpty(arp.Appointment.Patient.User.Infix) ? " " : " " + arp.Appointment.Patient.User.Infix + " ") + arp.Appointment.Patient.User.LastName).Trim()
+                        name = (arp.Appointment!.Patient!.User!.FirstName + (string.IsNullOrEmpty(arp.Appointment!.Patient!.User!.Infix) ? " " : " " + arp.Appointment!.Patient!.User!.Infix + " ") + arp.Appointment!.Patient!.User!.LastName).Trim()
                     }
                 },
                 specialist = new {
                     user = new {
-                        name = (arp.Appointment.Specialist.User.FirstName + (string.IsNullOrEmpty(arp.Appointment.Specialist.User.Infix) ? " " : " " + arp.Appointment.Specialist.User.Infix + " ") + arp.Appointment.Specialist.User.LastName).Trim()
+                        name = (arp.Appointment!.Specialist!.User!.FirstName + (string.IsNullOrEmpty(arp.Appointment!.Specialist!.User!.Infix) ? " " : " " + arp.Appointment!.Specialist!.User!.Infix + " ") + arp.Appointment!.Specialist!.User!.LastName).Trim()
                     }
                 },
                 treatment = new {
-                    name = arp.Appointment.Treatment.Name
+                    name = arp.Appointment!.Treatment!.Name
                 },
-                results = arp.Appointment.Results,
-                scheduledAt = arp.Appointment.ScheduledAt
+                results = arp.Appointment!.Results,
+                scheduledAt = arp.Appointment!.ScheduledAt
             })
             .OrderByDescending(a => a.scheduledAt)
             .ToListAsync();
