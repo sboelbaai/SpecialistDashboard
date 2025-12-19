@@ -1,7 +1,9 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Server.Data;
+using Server.Models;
 
 namespace Server.Controllers;
 
@@ -35,6 +37,13 @@ public class PatientController : Controller
         // TEST_FILE: Controllers/PatientController.cs
         // === REPORT COMMENT END ===
         
+        // Extract userId from the access token
+        var patient = await GetPatientFromClaims();
+        if (patient == null)
+        {
+            return Unauthorized("Invalid user token.");
+        }
+        
         try
         {
             // Retrieve all appointments for the current patient
@@ -44,6 +53,7 @@ public class PatientController : Controller
                 .Include(a => a.Specialist)
                 .ThenInclude(s => s.User)
                 .Include(a => a.Treatment)
+                .Where(a => a.PatientId == patient.PatientId)
                 .OrderBy(a => a.ScheduledAt)
                 .Select(a => new
                 {
@@ -112,6 +122,13 @@ public class PatientController : Controller
         //   - 500 Error: Unexpected server error
         // TEST_FILE: Controllers/PatientController.cs
         // === REPORT COMMENT END ===
+                
+        // Extract userId from the access token
+        var patient = await GetPatientFromClaims();
+        if (patient == null)
+        {
+            return Unauthorized("Invalid user token.");
+        }
         
         try
         {
@@ -119,6 +136,7 @@ public class PatientController : Controller
             var query = _context.Appointments
                 .OrderBy(a => a.ScheduledAt)
                 .Where(a => a.Results != null && a.Results != "")
+                .Where(a => a.PatientId == patient.PatientId)
                 .Select(a => new
                 {
                     appointmentId = a.AppointmentId,
@@ -158,12 +176,20 @@ public class PatientController : Controller
         //   - 500 Error: Unexpected server error
         // TEST_FILE: Controllers/PatientController.cs
         // === REPORT COMMENT END ===
+                
+        // Extract userId from the access token
+        var patient = await GetPatientFromClaims();
+        if (patient == null)
+        {
+            return Unauthorized("Invalid user token.");
+        }
         
         try
         {
             // Retrieve all appointments for the current patient
             var query = _context.Notifications
                 .OrderByDescending(a => a.CreatedAt)
+                .Where(a => a.UserId == patient.UserId)
                 .Select(a => new
                 {
                     notificationId = a.NotificationId,
@@ -190,5 +216,17 @@ public class PatientController : Controller
             _logger.LogError(ex, "An error occurred while retrieving notifications.");
             return StatusCode(StatusCodes.Status500InternalServerError, "An error occurred while processing your request.");
         }
+    }
+    
+    private async Task<Patient?> GetPatientFromClaims()
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId))
+        {
+            return null;
+        }
+
+        var patientForUser = await _context.Patients.FirstOrDefaultAsync(p => p.UserId == userId);
+        return patientForUser;
     }
 }
