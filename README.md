@@ -91,13 +91,6 @@ Swagger UI is available once the API is running:
 
 ---
 
-## 🛑 Step 4: Stop the Database
-
-Stop Docker containers when finished:
-
-```bash
-docker-compose down
-```
 
 ---
 
