@@ -1,15 +1,26 @@
 using System;
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Swashbuckle.AspNetCore.Annotations;
 
 namespace Server.Models
 {
     public class Appointment
     {
+        [Required]
+        [DefaultValue(1)]
         public int AppointmentId { get; set; }
 
+        [Required]
+        [DefaultValue("Planned")]
+        [SwaggerSchema(Description = "Voorbeeld: Planned")]
         public string Status { get; set; } = null!;
+        [Required]
+        [DefaultValue("12/12/2023")]
+        [SwaggerSchema(Description = "Voorbeeld: 12/12/2023")]
         public DateTime ScheduledAt { get; set; }
+        [SwaggerSchema(Description = "Voorbeeld: Patient toont verbetering na behandeling")]
         public string? Results { get; set; }
 
         // Foreign keys
