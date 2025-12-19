@@ -206,4 +206,53 @@ public class GeneralPractitionerController : ControllerBase
 
         return Ok(approvedResults); // 200 with approved results
     }
+    [HttpGet("dashboard-appointments")]
+    public async Task<IActionResult> GetDashboardAppointments()
+    {
+        var appointments = await _context.Appointments
+            .Include(a => a.Patient)
+            .ThenInclude(p => p.User)
+            .Where(a => a.ScheduledAt >= DateTime.Now)
+            .OrderBy(a => a.ScheduledAt)
+            .Take(5)
+            .Select(a => new
+            {
+                appointmentId = a.AppointmentId,
+                scheduledAt = a.ScheduledAt,
+                patientName =
+                    a.Patient.User.FirstName + " " +
+                    (string.IsNullOrEmpty(a.Patient.User.Infix)
+                        ? ""
+                        : a.Patient.User.Infix + " ") +
+                    a.Patient.User.LastName
+            })
+            .ToListAsync();
+
+        if (appointments.Count == 0)
+            return NoContent();
+
+        return Ok(appointments);
+    }
+
+    [HttpGet("dashboard-notifications")]
+    public async Task<IActionResult> GetDashboardNotifications()
+    {
+        var notifications = await _context.Notifications
+            .OrderByDescending(n => n.CreatedAt)
+            .Take(5)
+            .Select(n => new
+            {
+                notificationId = n.NotificationId,
+                title = n.Title,
+                message = n.Message,
+                createdAt = n.CreatedAt
+            })
+            .ToListAsync();
+
+        if (notifications.Count == 0)
+            return NoContent();
+
+        return Ok(notifications);
+    }
+
 }
