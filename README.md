@@ -1,64 +1,118 @@
-# ASP.NET Web API Backend
+```markdown
+# 🌌 ASP.NET Web API Backend
 
-This is the backend API for the application, built with ASP.NET Core 9.0.
+This is the **backend API** for the application, built with **ASP.NET Core 9.0**.
+
+> ⚡ Optimized for **development and testing** with Dockerized SQL Server.
+
+---
 
 ## 📋 Prerequisites
 
-Before running the application, ensure you have the following installed:
+Make sure you have the following installed before running the project:
 
-* **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)** (Required)
-* **[Docker Desktop](https://www.docker.com/products/docker-desktop)** (For running the database)
+- **.NET 9.0 SDK** – [Download here](https://dotnet.microsoft.com/download/dotnet/9.0)  
+- **Docker Desktop** – [Download here](https://www.docker.com/products/docker-desktop) (for SQL Server database)
+
+---
 
 ## 🚀 Getting Started
 
-Follow these steps to get the application running locally.
+Follow these steps to run the application locally.
 
-### Step 1: Start the Database
+---
 
-The application requires a SQL Server database. Use the included Docker Compose file to start it.
+### 🟢 Step 1: Start the Database
 
-1.  Open your terminal in the root directory.
-2.  Run the following command:
-    ```bash
-    docker-compose up -d
-    ```
+The project uses **SQL Server** in Docker. Run the following in the project root:
 
-**⚠️ Important: Database Credentials**
-The `appsettings.json` and Docker container are configured to use the following credentials. If you are setting up the database manually, please ensure these match:
+```bash
+docker-compose up -d
+```
 
-| Setting | Value |
-| :--- | :--- |
-| **Server** | `localhost,1433` |
-| **Database** | `DZH` |
-| **User ID** | `sa` |
-| **Password** | `Root1234!` |
+**⚠️ Database Credentials**
 
+| Setting   | Value           |
+|-----------|-----------------|
+| Server    | localhost,1433  |
+| Database  | DZH             |
+| User ID   | sa              |
+| Password  | Root1234!       |
 
-### Step 2: Run the API
+> Make sure these match if you set up the database manually.
 
- You can start the Web API.
+---
 
-1.  Restore the dependencies:
-    ```bash
-    dotnet restore
-    ```
+### 🔧 Step 2: Generate Migrations (Optional)
 
-2.  Run the application:
-    ```bash
-    dotnet run
-    ```
+If you are setting up the project for the first time or adding new entities:
 
-When the application is runing the migrations wil run automatically
+```bash
+dotnet ef migrations add InitialCreate
+```
 
-1. When the application has migrated, you can run the seeders whit:
-   
-     ```bash
-    dotnet run -- --seed
-    ```
+> ✅ Skip this step if migrations are already included in the project.
 
+---
+
+### 🚀 Step 3: Run the API
+
+1. Restore dependencies:
+
+```bash
+dotnet restore
+```
+
+2. Run the application:
+
+```bash
+dotnet run
+```
+
+> The application will automatically apply any pending migrations.
+
+3. Seed the database (optional):
+
+```bash
+dotnet run -- --seed
+```
+
+> This populates the database with **initial test data**.
+
+---
 
 ## 📚 API Documentation
 
-Once the application is running, you can view the Swagger UI to test the endpoints:
+Swagger UI is available once the API is running:
 
-* **Swagger UI:** `https://localhost:<YOUR_PORT>/swagger`
+- **URL:** `https://localhost:<YOUR_PORT>/swagger`
+
+> Explore all endpoints directly from your browser.
+
+---
+
+## 🛑 Step 4: Stop the Database
+
+Stop Docker containers when finished:
+
+```bash
+docker-compose down
+```
+
+---
+
+## 🧰 Project Structure
+
+```
+/Backend
+│
+├─ Controllers/   # API controllers
+├─ Models/        # Data models
+├─ Data/          # EF Core DbContext & Migrations
+├─ Services/      # Business logic
+├─ Program.cs     # App entry point
+└─ appsettings.json
+```
+
+---
+
