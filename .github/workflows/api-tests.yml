@@ -1,4 +1,4 @@
-name: API Tests (Newman + Test DB)
+name: API Tests (Newman + SQLite Test DB)
 
 on:
   push:
@@ -17,16 +17,15 @@ jobs:
         uses: actions/checkout@v4
 
       # ----------------------------------------------------------------
-      # Setup .NET 9 SDK
+      # Setup .NET 9
       # ----------------------------------------------------------------
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
-          dotnet-quality: 'ga'
 
       # ----------------------------------------------------------------
-      # Setup Node.js & Newman Tools
+      # Setup Node.js & Newman
       # ----------------------------------------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v3
@@ -36,7 +35,6 @@ jobs:
       - name: Install Testing Tools
         run: |
           npm install -g newman newman-reporter-junitfull
-          # Corrected package name: openapi-to-postmanv2
           npm install -g openapi-to-postmanv2
 
       # ----------------------------------------------------------------
@@ -45,35 +43,42 @@ jobs:
       - name: Restore & Build API
         run: |
           dotnet restore Server.csproj
-          dotnet build Server.csproj -c Release
-
+          dotnet build Server.csproj -c Release -warnaserror
       # ----------------------------------------------------------------
-      # Setup local dotnet-ef tool
+      # Setup dotnet-ef tool
       # ----------------------------------------------------------------
-      - name: Setup local dotnet-ef
+      - name: Setup dotnet-ef
         run: |
           dotnet new tool-manifest || true
           dotnet tool install dotnet-ef --version 9.0.10 --allow-downgrade || dotnet tool update dotnet-ef --version 9.0.10
           dotnet tool restore
 
       # ----------------------------------------------------------------
-      # Create & Migrate Test DB
+      # Generate temporary SQLite migration & create test DB
       # ----------------------------------------------------------------
-      - name: Create & Migrate Test DB
+      - name: Create SQLite Test DB
         env:
           ASPNETCORE_ENVIRONMENT: Test
         run: |
-          echo "Creating and migrating Test DB..."
-          dotnet tool run dotnet-ef database update --project Server.csproj
+          echo "Creating SQLite test DB..."
+          rm -f test.db
+
+          # Generate temporary SQLite migration (CI only)
+          dotnet ef migrations add TempSQLiteMigration -p Server.csproj -c AppDbContext --output-dir Migrations/TempSQLiteMigration || true
+
+          # Apply migration to SQLite
+          dotnet ef database update -p Server.csproj -c AppDbContext
+
+          # Remove temporary migration folder
+          rm -rf Migrations/TempSQLiteMigration
 
       # ----------------------------------------------------------------
-      # Run Seeder for Test DB
+      # Seed Test DB
       # ----------------------------------------------------------------
       - name: Seed Test DB
         env:
           ASPNETCORE_ENVIRONMENT: Test
         run: |
-          echo "Running seeder..."
           dotnet run --project Server.csproj -c Release --no-build --no-launch-profile -- --seed
 
       # ----------------------------------------------------------------
@@ -84,7 +89,6 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Test
           ASPNETCORE_URLS: http://0.0.0.0:5000
         run: |
-          echo "Starting API..."
           dotnet run --project Server.csproj -c Release --no-build --no-launch-profile > api.log 2>&1 &
           echo $! > api.pid
 
@@ -107,18 +111,12 @@ jobs:
           exit 1
 
       # ----------------------------------------------------------------
-      # Generate Postman Collection from Swagger
+      # Generate Postman Collection
       # ----------------------------------------------------------------
       - name: Generate Postman Collection
         run: |
-          echo "Downloading Swagger JSON..."
           curl -s http://127.0.0.1:5000/swagger/v1/swagger.json -o swagger.json
-          
-          echo "Generating collection..."
           npx openapi-to-postmanv2 -s swagger.json -o postman_collection.json -p
-          
-          echo "Injecting Credentials, Auth flow and Assertions..."
-          # This runs the new script that adds your email/password and JWT logic
           node postman_inject_tests.js
 
       # ----------------------------------------------------------------
@@ -128,7 +126,6 @@ jobs:
         env:
           API_URL: http://127.0.0.1:5000
         run: |
-          # Use --globals to ensure jwt_token is shared between requests
           newman run postman_collection.json \
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
@@ -136,7 +133,7 @@ jobs:
             || true
 
       # ----------------------------------------------------------------
-      # Parse Newman Report & send Discord
+      # Parse Newman Report
       # ----------------------------------------------------------------
       - name: Parse Newman Report
         id: parse_report
@@ -175,6 +172,9 @@ jobs:
           set_output("failed", failed_msg)
           EOF
 
+      # ----------------------------------------------------------------
+      # Send Discord Notification
+      # ----------------------------------------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
         if: always()
@@ -199,8 +199,6 @@ jobs:
           if [ -f api.pid ]; then
             kill $(cat api.pid) || true
           fi
-          if [ -f test.db ]; then
-            rm -f test.db
-            echo "Test DB removed"
-          fi
+          rm -f test.db
+          echo "SQLite test DB removed"
           tail -n 50 api.log || true
