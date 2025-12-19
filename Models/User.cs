@@ -14,7 +14,10 @@ namespace Server.Models
         public string? HouseNumber { get; set; }
         public string? City { get; set; }
         public string? ZipCode { get; set; }
+        
+        [MaxLength(255)]
         public string Email { get; set; } = null!;
+        
         public string? PhoneNumber { get; set; } = null!;
         public DateOnly? DateOfBirth { get; set; }
         public string PasswordHash { get; set; } = null!;
