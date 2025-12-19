@@ -10,6 +10,7 @@ namespace Server.Models
     {
         [Required]
         [DefaultValue(1)]
+        [SwaggerSchema(Description = "Voorbeeld: 1")]
         public int AppointmentId { get; set; }
 
         [Required]
