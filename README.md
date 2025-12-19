@@ -16,6 +16,23 @@ Make sure you have the following installed before running the project:
 
 ---
 
+---
+
+## 🧰 Project Structure
+
+```
+/Server
+│
+├─ Controllers/   # API controllers
+├─ Models/        # Data models
+├─ Data/          # EF Core DbContext & Migrations
+├─ Services/      # Business logic
+├─ Program.cs     # App entry point
+└─ appsettings.json
+```
+
+---
+
 ## 🚀 Getting Started
 
 Follow these steps to run the application locally.
@@ -92,20 +109,5 @@ Swagger UI is available once the API is running:
 ---
 
 
----
 
-## 🧰 Project Structure
-
-```
-/Server
-│
-├─ Controllers/   # API controllers
-├─ Models/        # Data models
-├─ Data/          # EF Core DbContext & Migrations
-├─ Services/      # Business logic
-├─ Program.cs     # App entry point
-└─ appsettings.json
-```
-
----
 
