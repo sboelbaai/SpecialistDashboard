@@ -72,7 +72,7 @@ public class PatientController : Controller
                 {
                     user = new
                     {
-                        name = (a.Specialist.User.FirstName + (string.IsNullOrEmpty(a.Specialist.User.Infix) ? " " : " " + a.Specialist.User.Infix + " ") + a.Specialist.User.LastName).Trim()
+                        name = (a.Specialist.User!.FirstName + (string.IsNullOrEmpty(a.Specialist.User.Infix) ? " " : " " + a.Specialist.User.Infix + " ") + a.Specialist.User.LastName).Trim()
                     }
                 },
                 treatment = new
