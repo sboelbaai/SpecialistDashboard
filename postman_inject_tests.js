@@ -3,7 +3,6 @@ const fs = require('fs');
 const collectionPath = './postman_collection.json';
 const collection = JSON.parse(fs.readFileSync(collectionPath, 'utf8'));
 
-// SET YOUR TEST CREDENTIALS HERE (Must match your Seeder)
 const TEST_EMAIL = "gp1@example.com";
 const TEST_PASSWORD = "Gp123!";
 
@@ -15,17 +14,10 @@ function injectTestsAndAuth(items) {
             const urlPath = item.request.url.path.join('/');
             item.event = item.event || [];
 
-            // 1. Logic for LOGIN endpoint
+            // 1. LOGIN ENDPOINT
             if (urlPath.toLowerCase().includes('auth/login')) {
-                console.log('Found Login Endpoint: Injecting Credentials...');
-                
-                // Inject real credentials into the raw JSON body
                 if (item.request.body && item.request.body.raw) {
-                    const body = {
-                        email: TEST_EMAIL,
-                        password: TEST_PASSWORD
-                    };
-                    item.request.body.raw = JSON.stringify(body, null, 2);
+                    item.request.body.raw = JSON.stringify({ email: TEST_EMAIL, password: TEST_PASSWORD }, null, 2);
                 }
 
                 item.event.push({
@@ -34,27 +26,41 @@ function injectTestsAndAuth(items) {
                         exec: [
                             "pm.test('Login Successful', function () { pm.response.to.be.success; });",
                             "var data = pm.response.json();",
-                            "if (data.token) {",
-                            "    pm.globals.set('jwt_token', data.token);",
-                            "    console.log('JWT Token captured for subsequent requests');",
-                            "}"
+                            "if (data.token) { pm.globals.set('jwt_token', data.token); }",
+                            "if (data.refreshToken) { pm.globals.set('refresh_token', data.refreshToken); }"
                         ],
                         type: "text/javascript"
                     }
                 });
             } 
             
-            // 2. Logic for ALL OTHER endpoints (Inject Auth Header)
+            // 2. REFRESH ENDPOINT
+            else if (urlPath.toLowerCase().includes('auth/refresh')) {
+                // Ensure the refresh request body uses the stored variable
+                item.request.body = {
+                    mode: "raw",
+                    raw: JSON.stringify({ refreshToken: "{{refresh_token}}" }, null, 2),
+                    options: { raw: { language: "json" } }
+                };
+
+                item.event.push({
+                    listen: "test",
+                    script: {
+                        exec: [
+                            "pm.test('Token Refreshed', function () { pm.response.to.be.success; });",
+                            "var data = pm.response.json();",
+                            "if (data.token) { pm.globals.set('jwt_token', data.token); }"
+                        ],
+                        type: "text/javascript"
+                    }
+                });
+            }
+
+            // 3. ALL OTHER ENDPOINTS
             else {
                 item.request.auth = {
                     type: "bearer",
-                    bearer: [
-                        {
-                            key: "token",
-                            value: "{{jwt_token}}",
-                            type: "string"
-                        }
-                    ]
+                    bearer: [{ key: "token", value: "{{jwt_token}}", type: "string" }]
                 };
 
                 item.event.push({
@@ -73,6 +79,5 @@ function injectTestsAndAuth(items) {
 }
 
 injectTestsAndAuth(collection.item);
-
 fs.writeFileSync(collectionPath, JSON.stringify(collection, null, 2));
-console.log('✅ Injected Credentials, JWT Auth flow, and 2xx tests.');
+console.log('✅ Updated flow: Login captures Refresh Token; Refresh endpoint uses it.');
