@@ -23,8 +23,9 @@ namespace Server.Controllers
             _passwordService = passwordService;
         }
 
-        // POST: api/Auth/RegisterPatient
+
         // === REPORT COMMENT START ===
+        // POST: api/Auth/RegisterPatient
         // DESCRIPTION: Registers a new patient user in the system.
         // EXPECTED_OUTCOME: Successful status code (201).
         // TEST_FILE: Controllers/AuthController.cs
@@ -134,8 +135,9 @@ namespace Server.Controllers
             });
         }
 
-        // POST: api/Auth/login
+       
         // === REPORT COMMENT START ===
+        // POST: api/Auth/login
         // DESCRIPTION: Checks login details of user.
         // EXPECTED_OUTCOME: Successful status code (200) with a new TokenResponse.
         // TEST_FILE: Controllers/AuthController.cs
@@ -174,8 +176,9 @@ namespace Server.Controllers
         }
 
 
-        // POST: api/Auth/refresh
+     
         // === REPORT COMMENT START ===
+        // POST: api/Auth/refresh
         // DESCRIPTION: Refreshes AccessToken of a user using the RefreshToken.
         // EXPECTED_OUTCOME: Successful status code (200) with a new TokenResponse.
         // TEST_FILE: Controllers/AuthController.cs
@@ -215,8 +218,9 @@ namespace Server.Controllers
             });
         }
 
-        // POST: api/Auth/logout
+    
         // === REPORT COMMENT START ===
+        // POST: api/Auth/logout
         // DESCRIPTION: Logs user out by removing the refresh token.
         // EXPECTED_OUTCOME: Successful status code (204).
         // TEST_FILE: Controllers/AuthController.cs
