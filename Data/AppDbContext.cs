@@ -206,11 +206,6 @@ namespace Server.Data
                     .HasForeignKey(p => p.AppointmentId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(p => p.Sender)
-                    .WithMany()
-                    .HasForeignKey(p => p.SenderId)
-                    .OnDelete(DeleteBehavior.Restrict);
-
                 entity.HasOne(p => p.Receiver)
                     .WithMany()
                     .HasForeignKey(p => p.ReceiverId)

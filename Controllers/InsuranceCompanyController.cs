@@ -9,28 +9,18 @@ namespace Server.Controllers
     public class InsuranceCompanyController : Controller
     {
         private readonly AppDbContext _db;
-        
-        public InsuranceCompanyController(AppDbContext db)
-        {
-            _db = db;
-        }
-        
-        // GET: api/InsuranceCompany
+        public InsuranceCompanyController(AppDbContext db) => _db = db;
+
         // === REPORT COMMENT START ===
-        // DESCRIPTION: Retrieves all insurance companies
-        // EXPECTED_OUTCOME: Successful status code (200).
-        // TEST_FILE: Controllers/InsuranceCompanyController.cs
+        // GET: api/InsuranceCompany
+        // DESCRIPTION: Retrieves all insurance companies for registration dropdowns.
+        // EXPECTED_OUTCOME: 200 OK with list of companies.
         // === REPORT COMMENT END ===
         [HttpGet]
         public async Task<IActionResult> GetInsuranceCompanies()
         {
             var companies = await _db.InsuranceCompanies.ToListAsync();
-            
-            if (companies.Count < 1)
-            {
-                return NoContent();
-            }
-            
+            if (companies.Count < 1) return NoContent();
             return Ok(companies);
         }
     }

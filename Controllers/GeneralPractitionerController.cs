@@ -1,6 +1,4 @@
-
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Server.Data;
 using Server.Models;
@@ -21,12 +19,11 @@ public class GeneralPractitionerController : ControllerBase
         _context = context;
         _logger = logger;
     }
-
-    // GET: api/Auth/GeneralPractitioner
+    
     // === REPORT COMMENT START ===
-    // DESCRIPTION: Retrieves all general practitioners' names.
-    // EXPECTED_OUTCOME: Successful status code (200).
-    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // GET: api/GeneralPractitioner
+    // DESCRIPTION: Retrieves all general practitioners' names for selection lists.
+    // EXPECTED_OUTCOME: 200 OK with list of GP IDs and names, or 204 No Content.
     // === REPORT COMMENT END ===
     [HttpGet]
     public async Task<IActionResult> GetGeneralPractitioners()
@@ -37,213 +34,104 @@ public class GeneralPractitionerController : ControllerBase
             { gp.GeneralPractitionerId, gp.User.FirstName, gp.User.Infix, gp.User.LastName })
             .ToListAsync();
 
-        if (practitioners.Count < 1)
-        {
-            return NoContent();
-        }
-
+        if (practitioners.Count < 1) return NoContent();
         return Ok(practitioners);
     }
 
-
     // === REPORT COMMENT START ===
-    // DESCRIPTION: Retrieves the 5 most recent health record access requests ordered by permission date.
-    // EXPECTED_OUTCOME:
-    //   - 200 OK: Up to 5 HealthRecord objects including Patient, Specialist, and GeneralPractitioner details
-    //   - 204 No Content: No recent dossier requests available
-    //   - 500 Error: Unexpected server error
-    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // GET: api/GeneralPractitioner/recent-dossier-requests
+    // TEST_CASE: DZH-43-TC1.1, DZH-43-TC1.2, DZH-43-TC4
+    // DESCRIPTION: Retrieves the 5 most recent health record access requests for the GP dashboard.
+    // EXPECTED_OUTCOME: 200 OK with flattened names (Patient/Specialist), or 204 No Content.
     // === REPORT COMMENT END ===
-
     [Authorize]
     [HttpGet("recent-dossier-requests", Name = "GetRecentDossierRequests")]
-    [Produces("application/json")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult> GetRecentDossierRequests()
     {
-        // Extract userId from the access token
         var generalPractitionerId = await GetGpIdFromClaims();
-
-        if (generalPractitionerId == null)
-        {
-            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
-        }
-
+        if (generalPractitionerId == null) return Unauthorized();
+        
         var recentRequests = await _context.HealthRecords
-            .Include(hr => hr.Patient)
-                .ThenInclude(p => p.User)
-            .Include(hr => hr.Specialist)
-                .ThenInclude(s => s.User)
-            .Include(hr => hr.GeneralPractitioner)
-                .ThenInclude(gp => gp.User)
+            .Include(hr => hr.Patient).ThenInclude(p => p.User)
+            .Include(hr => hr.Specialist).ThenInclude(s => s.User)
             .Where(hr => hr.GeneralPractitionerId == generalPractitionerId)
             .Where(hr =>
                 hr.Patient != null && hr.Patient.User != null &&
                 hr.Specialist != null && hr.Specialist.User != null &&
                 hr.GeneralPractitioner != null && hr.GeneralPractitioner.User != null)
             .OrderByDescending(hr => hr.PermissionGivenAt)
-            .Select(hr => new
-            {
-                healthRecordId = hr.HealthRecordId,
-                content = hr.Content,
-                permissionGivenAt = hr.PermissionGivenAt,
-                patient = new
-                {
-                    user = new
-                    {
-                        name = (hr.Patient!.User!.FirstName + (string.IsNullOrEmpty(hr.Patient!.User!.Infix) ? " " : " " + hr.Patient!.User!.Infix + " ") + hr.Patient!.User!.LastName).Trim()
-                    }
-                },
-                specialist = new
-                {
-                    user = new
-                    {
-                        name = (hr.Specialist!.User!.FirstName + (string.IsNullOrEmpty(hr.Specialist!.User!.Infix) ? " " : " " + hr.Specialist!.User!.Infix + " ") + hr.Specialist!.User!.LastName).Trim()
-                    }
-                },
-                generalPractitioner = new
-                {
-                    user = new
-                    {
-                        name = (hr.GeneralPractitioner!.User!.FirstName + (string.IsNullOrEmpty(hr.GeneralPractitioner!.User!.Infix) ? " " : " " + hr.GeneralPractitioner!.User!.Infix + " ") + hr.GeneralPractitioner!.User!.LastName).Trim()
-                    }
-                }
-            })
+            .Take(5)
             .ToListAsync();
+        
+        var result = recentRequests.Select(hr => new {
+            healthRecordId = hr.HealthRecordId,
+            permissionGivenAt = hr.PermissionGivenAt,
+            patient = new { user = new { name = $"{hr.Patient?.User?.FirstName} {hr.Patient?.User?.LastName}".Trim() } },
+            specialist = new { user = new { name = $"{hr.Specialist?.User?.FirstName} {hr.Specialist?.User?.LastName}".Trim() } }
+        }).ToList();
 
-        if (recentRequests.Count == 0)
-        {
-            return NoContent(); // 204 when no recent dossier requests
-        }
-
-        return Ok(recentRequests); // 200 with flattened data
+        if (result.Count == 0) return NoContent();
+        return Ok(result);
     }
 
-
-
-
     // === REPORT COMMENT START ===
-    // DESCRIPTION: Retrieves the 5 most recent completed research appointments (with results), filtered by General Practitioner.
-    // EXPECTED_OUTCOME:
-    //   - 200 OK: Up to 5 Appointment records including Patient, Specialist, Treatment, and Results
-    //   - 204 No Content: No completed research found for the given GP
-    //   - 401 Unauthorized: Missing required generalPractitionerId
-    //   - 404 Not Found: Provided generalPractitionerId does not exist
-    //   - 500 Error: Unexpected server error
-    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // GET: api/GeneralPractitioner/recent-completed-research
+    // TEST_CASE: DZH-43-TC2.1, DZH-43-TC2.2, DZH-43-TC2.5
+    // DESCRIPTION: Retrieves completed research where permission is NOT yet granted to the GP.
+    // EXPECTED_OUTCOME: 200 OK (List showing 'Request Access' button in UI), or 204 No Content.
     // === REPORT COMMENT END ===
-
     [Authorize]
     [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
-    [Produces("application/json")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Appointment>))]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch()
     {
-
-        // Extract userId from the access token
         var generalPractitionerId = await GetGpIdFromClaims();
-
-        if (generalPractitionerId == null)
-        {
-            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
-        }
-        // TODO: Use generalPractitionerId to filter appointments
-
-        var query = _context.Appointments
-            .Include(a => a.Patient)
-                .ThenInclude(p => p.User)
-            .Include(a => a.Specialist)
-                .ThenInclude(s => s.User)
+        if (generalPractitionerId == null) return Unauthorized();
+        
+        var recentCompleted = await _context.Appointments
+            .Include(a => a.Patient).ThenInclude(p => p.User)
+            .Include(a => a.Specialist).ThenInclude(s => s.User)
             .Include(a => a.Treatment)
-            .Where(a => a.Results != null || a.Status == "Completed");
-
-        query = query.Where(a => a.Patient.GeneralPractitionerId == generalPractitionerId);
-
-        var recentCompleted = await query
+            .Where(a => (a.Results != null || a.Status == "Completed") 
+                     && a.Patient.GeneralPractitionerId == generalPractitionerId
+                     && !_context.AppointmentResultPermissions.Any(arp => 
+                         arp.AppointmentId == a.AppointmentId && arp.ReceiverId == generalPractitionerId))
             .OrderByDescending(a => a.ScheduledAt)
             .ToListAsync();
 
-        if (recentCompleted.Count == 0)
-        {
-            return NoContent(); // 204 when no completed research found
-        }
-
-        return Ok(recentCompleted); // 200 with data
+        if (recentCompleted.Count == 0) return NoContent();
+        return Ok(recentCompleted);
     }
 
     // === REPORT COMMENT START ===
-    // DESCRIPTION: Retrieves research results where permission has been given (PermissionGivenAt is not null).
-    // EXPECTED_OUTCOME:
-    //   - 200 OK: List of Appointments with approved results
-    //   - 204 No Content: No approved research results found
-    //   - 500 Error: Unexpected server error
-    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // GET: api/GeneralPractitioner/approved-research-results
+    // TEST_CASE: DZH-43-TC2.3, DZH-43-TC2.4, DZH-43-TC3
+    // DESCRIPTION: Retrieves research results where GP ALREADY has permission.
+    // EXPECTED_OUTCOME: 200 OK with results visible, or 204 No Content.
     // === REPORT COMMENT END ===
-
     [Authorize]
     [HttpGet("approved-research-results", Name = "GetApprovedResearchResults")]
-    [Produces("application/json")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult> GetApprovedResearchResults()
     {
-
+        var generalPractitionerId = await GetGpIdFromClaims();
+        if (generalPractitionerId == null) return Unauthorized();
+        
         var approvedResults = await _context.AppointmentResultPermissions
-            .Where(arp => arp.PermissionGivenAt != null)
-            .Where(arp =>
-                arp.Appointment != null &&
-                arp.Appointment.Patient != null && arp.Appointment.Patient.User != null &&
-                arp.Appointment.Specialist != null && arp.Appointment.Specialist.User != null &&
-                arp.Appointment.Treatment != null)
-            .Include(arp => arp.Appointment!)
-                .ThenInclude(a => a.Patient!)
-                    .ThenInclude(p => p.User)
-            .Include(arp => arp.Appointment!)
-                .ThenInclude(a => a.Specialist!)
-                    .ThenInclude(s => s.User)
-            .Include(arp => arp.Appointment!)
-                .ThenInclude(a => a.Treatment!)
-            .Select(arp => new
-            {
+            .Where(arp => arp.PermissionGivenAt != null && arp.ReceiverId == generalPractitionerId)
+            .Include(arp => arp.Appointment!).ThenInclude(a => a.Patient!.User)
+            .Include(arp => arp.Appointment!).ThenInclude(a => a.Specialist!.User)
+            .Include(arp => arp.Appointment!).ThenInclude(a => a.Treatment)
+            .Select(arp => new {
                 appointmentId = arp.Appointment!.AppointmentId,
                 permissionGivenAt = arp.PermissionGivenAt,
-                patient = new
-                {
-                    user = new
-                    {
-                        name = (arp.Appointment!.Patient!.User!.FirstName + (string.IsNullOrEmpty(arp.Appointment!.Patient!.User!.Infix) ? " " : " " + arp.Appointment!.Patient!.User!.Infix + " ") + arp.Appointment!.Patient!.User!.LastName).Trim()
-                    }
-                },
-                specialist = new
-                {
-                    user = new
-                    {
-                        name = (arp.Appointment!.Specialist!.User!.FirstName + (string.IsNullOrEmpty(arp.Appointment!.Specialist!.User!.Infix) ? " " : " " + arp.Appointment!.Specialist!.User!.Infix + " ") + arp.Appointment!.Specialist!.User!.LastName).Trim()
-                    }
-                },
-                treatment = new
-                {
-                    name = arp.Appointment!.Treatment!.Name
-                },
-                results = arp.Appointment!.Results,
-                scheduledAt = arp.Appointment!.ScheduledAt
+                patient = new { user = new { name = $"{arp.Appointment.Patient!.User!.FirstName} {arp.Appointment.Patient.User.LastName}" } },
+                specialist = new { user = new { name = $"{arp.Appointment.Specialist!.User!.FirstName} {arp.Appointment.Specialist.User.LastName}" } },
+                treatment = new { name = arp.Appointment.Treatment!.Name },
+                results = arp.Appointment.Results
             })
-            .OrderByDescending(a => a.scheduledAt)
             .ToListAsync();
 
-        if (approvedResults.Count == 0)
-        {
-            return NoContent(); // 204 when no approved results
-        }
-
-        return Ok(approvedResults); // 200 with approved results
+        if (approvedResults.Count == 0) return NoContent();
+        return Ok(approvedResults);
     }
 
     // === REPORT COMMENT START ===
@@ -367,11 +255,7 @@ public class GeneralPractitionerController : ControllerBase
     private async Task<int?> GetGpIdFromClaims()
     {
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId))
-        {
-            return null;
-        }
-
+        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId)) return null;
         var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
         return gpForUser?.GeneralPractitionerId;
     }
