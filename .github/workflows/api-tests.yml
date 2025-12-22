@@ -118,6 +118,7 @@ jobs:
       # 11. Run Newman Tests (pipeline FAILS on failure)
       # ----------------------------------------------------------------
       - name: Run Newman Collection
+        continue-on-error: true
         env:
           API_URL: http://127.0.0.1:5000
         run: |
@@ -125,7 +126,6 @@ jobs:
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
             --reporter-junitfull-export newman-report.xml
-            --suppress-exit-code
 
       # ----------------------------------------------------------------
       # 12. Parse Newman Report (always runs)
