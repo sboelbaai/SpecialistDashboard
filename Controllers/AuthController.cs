@@ -36,7 +36,7 @@ namespace Server.Controllers
         [ApiExplorerSettings(IgnoreApi = true)] // Optional: Hides this from the Swagger list itself to keep it clean, but the button still works
         public async Task<IActionResult> SwaggerLogin([FromForm] string username, [FromForm] string password)
         {
-            // Swagger sends 'username' form field, but we check against 'Email' in DB
+            
             var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == username);
 
             if (user == null || !_passwordService.VerifyPassword(password, user.PasswordHash))
@@ -46,7 +46,6 @@ namespace Server.Controllers
 
             var accessToken = _tokenService.GenerateAccessToken(user);
             
-            // Return standard OAuth2 response so Swagger UI can read the token
             return Ok(new
             {
                 access_token = accessToken,
@@ -55,9 +54,12 @@ namespace Server.Controllers
             });
         }
 
-        // ----------------------------------------------------------------
-        // EXISTING METHOD: STANDARD JSON REGISTER
-        // ----------------------------------------------------------------
+        // === REPORT COMMENT START ===
+        // POST: api/Auth/RegisterPatient
+        // DESCRIPTION: Registers a new patient user in the system.
+        // EXPECTED_OUTCOME: Successful status code (201).
+        // TEST_FILE: Controllers/AuthController.cs
+        // === REPORT COMMENT END ===
         [HttpPost("RegisterPatient")]
         [AllowAnonymous]
         [Consumes("application/json")]
@@ -155,9 +157,12 @@ namespace Server.Controllers
             });
         }
 
-        // ----------------------------------------------------------------
-        // EXISTING METHOD: STANDARD JSON LOGIN (FOR VUE APP)
-        // ----------------------------------------------------------------
+         // === REPORT COMMENT START ===
+        // POST: api/Auth/login
+        // DESCRIPTION: Checks login details of user.
+        // EXPECTED_OUTCOME: Successful status code (200) with a new TokenResponse.
+        // TEST_FILE: Controllers/AuthController.cs
+        // === REPORT COMMENT END ===
         [HttpPost("login")]
         [AllowAnonymous]
         [Produces("application/json")]
@@ -187,9 +192,12 @@ namespace Server.Controllers
             return Ok(resp);
         }
 
-        // ----------------------------------------------------------------
-        // EXISTING METHOD: REFRESH
-        // ----------------------------------------------------------------
+        // === REPORT COMMENT START ===
+        // POST: api/Auth/refresh
+        // DESCRIPTION: Refreshes AccessToken of a user using the RefreshToken.
+        // EXPECTED_OUTCOME: Successful status code (200) with a new TokenResponse.
+        // TEST_FILE: Controllers/AuthController.cs
+        // === REPORT COMMENT END ===
         [HttpPost("refresh")]
         public async Task<IActionResult> Refresh(RefreshRequest req)
         {
@@ -223,9 +231,12 @@ namespace Server.Controllers
             });
         }
 
-        // ----------------------------------------------------------------
-        // EXISTING METHOD: LOGOUT
-        // ----------------------------------------------------------------
+        // === REPORT COMMENT START ===
+        // POST: api/Auth/logout
+        // DESCRIPTION: Logs user out by removing the refresh token.
+        // EXPECTED_OUTCOME: Successful status code (204).
+        // TEST_FILE: Controllers/AuthController.cs
+        // === REPORT COMMENT END ===
         [HttpPost("logout")]
         public async Task<IActionResult> Logout(RefreshRequest req)
         {

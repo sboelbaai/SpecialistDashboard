@@ -23,7 +23,11 @@ public class GeneralPractitionerController : ControllerBase
     
     // === REPORT COMMENT START ===
     // GET: api/GeneralPractitioner
-    // DESCRIPTION: Retrieves all general practitioners' names for selection lists.
+    // DESCRIPTION: Retrieves all general practitioners (id + name) for selection lists.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: List of general practitioners
+    //   - 204 No Content: No practitioners available
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
     [HttpGet]
     [AllowAnonymous] // Anyone can see the list of doctors (e.g., for registration)
@@ -41,6 +45,14 @@ public class GeneralPractitionerController : ControllerBase
 
     // === REPORT COMMENT START ===
     // GET: api/GeneralPractitioner/recent-dossier-requests
+     // TEST_CASE: DZH-43-TC1.1, DZH-43-TC1.2, DZH-43-TC4
+    // DESCRIPTION: Retrieves last 5 dossier permission requests for the current GP.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: List of requests with patient/specialist names and timestamps
+    //   - 204 No Content: No recent requests for this GP
+    //   - 403 Forbidden: Authenticated user not linked to a GP record
+    //   - 401 Unauthorized: Missing or invalid token
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
     [HttpGet("recent-dossier-requests", Name = "GetRecentDossierRequests")]
     public async Task<ActionResult> GetRecentDossierRequests()
@@ -72,6 +84,14 @@ public class GeneralPractitionerController : ControllerBase
 
     // === REPORT COMMENT START ===
     // GET: api/GeneralPractitioner/recent-completed-research
+    // TEST_CASE: DZH-43-TC2.1, DZH-43-TC2.2, DZH-43-TC2.5
+    // DESCRIPTION: Retrieves completed research appointments for patients of current GP not yet permitted to GP.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: List of appointments with patient/specialist/treatment details
+    //   - 204 No Content: No matching completed research
+    //   - 403 Forbidden: Authenticated user not linked to a GP record
+    //   - 401 Unauthorized: Missing or invalid token
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
     [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
     public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch()
@@ -96,6 +116,14 @@ public class GeneralPractitionerController : ControllerBase
 
     // === REPORT COMMENT START ===
     // GET: api/GeneralPractitioner/approved-research-results
+    // TEST_CASE: DZH-43-TC2.3, DZH-43-TC2.4, DZH-43-TC3
+    // DESCRIPTION: Retrieves research results that specialists approved for the current GP.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: List with patient/specialist/treatment/result details
+    //   - 204 No Content: No approved results for this GP
+    //   - 403 Forbidden: Authenticated user not linked to a GP record
+    //   - 401 Unauthorized: Missing or invalid token
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
     [HttpGet("approved-research-results", Name = "GetApprovedResearchResults")]
     public async Task<ActionResult> GetApprovedResearchResults()
