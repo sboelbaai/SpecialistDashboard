@@ -11,13 +11,13 @@ jobs:
 
     steps:
       # ----------------------------------------------------------------
-      # Checkout repo
+      # 1. Checkout repo
       # ----------------------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
 
       # ----------------------------------------------------------------
-      # Setup .NET 9
+      # 2. Setup .NET 9
       # ----------------------------------------------------------------
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
@@ -25,7 +25,7 @@ jobs:
           dotnet-version: '9.0.x'
 
       # ----------------------------------------------------------------
-      # Setup Node.js & Newman
+      # 3. Setup Node.js & Newman
       # ----------------------------------------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v3
@@ -38,14 +38,15 @@ jobs:
           npm install -g openapi-to-postmanv2
 
       # ----------------------------------------------------------------
-      # Restore & Build API
+      # 4. Restore & Build API
       # ----------------------------------------------------------------
       - name: Restore & Build API
         run: |
           dotnet restore Server.csproj
           dotnet build Server.csproj -c Release -warnaserror
+
       # ----------------------------------------------------------------
-      # Setup dotnet-ef tool
+      # 5. Setup dotnet-ef tool
       # ----------------------------------------------------------------
       - name: Setup dotnet-ef
         run: |
@@ -54,7 +55,7 @@ jobs:
           dotnet tool restore
 
       # ----------------------------------------------------------------
-      # Generate temporary SQLite migration & create test DB
+      # 6. Create SQLite Test DB
       # ----------------------------------------------------------------
       - name: Create SQLite Test DB
         env:
@@ -62,18 +63,12 @@ jobs:
         run: |
           echo "Creating SQLite test DB..."
           rm -f test.db
-
-          # Generate temporary SQLite migration (CI only)
           dotnet ef migrations add TempSQLiteMigration -p Server.csproj -c AppDbContext --output-dir Migrations/TempSQLiteMigration || true
-
-          # Apply migration to SQLite
           dotnet ef database update -p Server.csproj -c AppDbContext
-
-          # Remove temporary migration folder
           rm -rf Migrations/TempSQLiteMigration
 
       # ----------------------------------------------------------------
-      # Seed Test DB
+      # 7. Seed Test DB
       # ----------------------------------------------------------------
       - name: Seed Test DB
         env:
@@ -82,7 +77,7 @@ jobs:
           dotnet run --project Server.csproj -c Release --no-build --no-launch-profile -- --seed
 
       # ----------------------------------------------------------------
-      # Start API
+      # 8. Start API
       # ----------------------------------------------------------------
       - name: Start API
         env:
@@ -93,7 +88,7 @@ jobs:
           echo $! > api.pid
 
       # ----------------------------------------------------------------
-      # Wait for API readiness
+      # 9. Wait for API readiness
       # ----------------------------------------------------------------
       - name: Wait for API readiness
         run: |
@@ -111,7 +106,7 @@ jobs:
           exit 1
 
       # ----------------------------------------------------------------
-      # Generate Postman Collection
+      # 10. Generate Postman Collection
       # ----------------------------------------------------------------
       - name: Generate Postman Collection
         run: |
@@ -120,7 +115,7 @@ jobs:
           node postman_inject_tests.js
 
       # ----------------------------------------------------------------
-      # Run Newman Tests
+      # 11. Run Newman Tests (pipeline FAILS on failure)
       # ----------------------------------------------------------------
       - name: Run Newman Collection
         env:
@@ -129,14 +124,14 @@ jobs:
           newman run postman_collection.json \
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
-            --reporter-junitfull-export newman-report.xml \
-            || true
+            --reporter-junitfull-export newman-report.xml
 
       # ----------------------------------------------------------------
-      # Parse Newman Report
+      # 12. Parse Newman Report (always runs)
       # ----------------------------------------------------------------
       - name: Parse Newman Report
         id: parse_report
+        if: always()
         run: |
           python3 << 'EOF'
           import xml.etree.ElementTree as ET
@@ -149,6 +144,7 @@ jobs:
           if not os.path.exists(report_file):
               set_output("passed", "N/A")
               set_output("failed", "Report missing")
+              set_output("has_failures", "true")
               exit(0)
           tree = ET.parse(report_file)
           root = tree.getroot()
@@ -159,21 +155,15 @@ jobs:
                   passed.append(name)
               else:
                   failed.append(name)
-          passed_short = passed[:15]
-          passed_msg = "\\n".join([f'**✅ {p}**' for p in passed_short])
-          if len(passed) > 15:
-              passed_msg += f"\\n... and {len(passed) - 15} more"
-          if not passed_msg:
-              passed_msg = "None"
-          failed_msg = "\\n".join([f'**❌ {f}**' for f in failed])
-          if not failed_msg:
-              failed_msg = "None 🎉"
+          passed_msg = "\\n".join([f'✅ {p}' for p in passed[:15]]) or "None"
+          failed_msg = "\\n".join([f'❌ {f}' for f in failed]) or "None 🎉"
           set_output("passed", passed_msg)
           set_output("failed", failed_msg)
+          set_output("has_failures", "true" if failed else "false")
           EOF
 
       # ----------------------------------------------------------------
-      # Send Discord Notification
+      # 13. Send Discord Notification (always runs)
       # ----------------------------------------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
@@ -183,6 +173,8 @@ jobs:
           status: ${{ job.status }}
           title: "DZH API Tests (${{ github.ref_name }})"
           description: |
+            **Test Resultaat:** ${{ steps.parse_report.outputs.has_failures == 'true' && '❌ FAILURES GEVONDEN' || '✅ ALLES GESLAAGD' }}
+
             **PASSED Endpoints:**
             ${{ steps.parse_report.outputs.passed }}
 
@@ -191,7 +183,7 @@ jobs:
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
-      # Stop API & cleanup
+      # 14. Stop API & cleanup
       # ----------------------------------------------------------------
       - name: Stop API & cleanup
         if: always()
