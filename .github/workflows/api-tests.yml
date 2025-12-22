@@ -144,21 +144,27 @@ jobs:
           if not os.path.exists(report_file):
               set_output("passed", "N/A")
               set_output("failed", "Report missing")
+              set_output("failure_details", "Report missing")
               set_output("has_failures", "true")
               exit(0)
           tree = ET.parse(report_file)
           root = tree.getroot()
           passed, failed = [], []
+          failure_details = []
           for testcase in root.iter('testcase'):
               name = testcase.attrib.get('name', 'unknown')
-              if testcase.find('failure') is None:
+              failure = testcase.find('failure')
+              if failure is None:
                   passed.append(name)
               else:
                   failed.append(name)
+                  failure_details.append(f"{name}: {failure.text.strip() if failure.text else 'No details'}")
           passed_msg = "\\n".join([f'✅ {p}' for p in passed[:15]]) or "None"
           failed_msg = "\\n".join([f'❌ {f}' for f in failed]) or "None 🎉"
+          failure_details_msg = "\\n".join(failure_details) or "None"
           set_output("passed", passed_msg)
           set_output("failed", failed_msg)
+          set_output("failure_details", failure_details_msg)
           set_output("has_failures", "true" if failed else "false")
           EOF
 
@@ -180,6 +186,9 @@ jobs:
 
             **FAILED Endpoints:**
             ${{ steps.parse_report.outputs.failed }}
+
+            **Failure Details:**
+            ${{ steps.parse_report.outputs.failure_details }}
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
