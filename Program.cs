@@ -9,8 +9,6 @@ using Server.Services;
 using Server.Seeders;
 using System.Data.Common;
 using System.Text;
-
-// Add the Newtonsoft.Json using statement
 using Newtonsoft.Json;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,30 +18,22 @@ var builder = WebApplication.CreateBuilder(args);
 // ----------------------------------------------------
 builder.Services.AddControllers(options =>
 {
-    // The output formatter clearing logic is kept
     var textJsonOutputFormatter = options.OutputFormatters
         .OfType<Microsoft.AspNetCore.Mvc.Formatters.SystemTextJsonOutputFormatter>()
         .FirstOrDefault();
 
     if (textJsonOutputFormatter != null)
     {
-        // Clear the default System.Text.Json output formatter media types
         textJsonOutputFormatter.SupportedMediaTypes.Clear();
         textJsonOutputFormatter.SupportedMediaTypes.Add("application/json");
         textJsonOutputFormatter.SupportedMediaTypes.Add("application/problem+json");
     }
 })
-
 .AddNewtonsoftJson(options =>
 {
-    // this setting enforces strict schema validation for the request body (additionalProperties: false),
     options.SerializerSettings.MissingMemberHandling = MissingMemberHandling.Error;
-
-    // this line to prevent circular reference errors (the 500 error)**
     options.SerializerSettings.ReferenceLoopHandling = ReferenceLoopHandling.Ignore;
-
 });
-
 
 // ----------------------------------------------------
 // DATABASE SETUP
@@ -51,8 +41,6 @@ builder.Services.AddControllers(options =>
 if (builder.Environment.IsEnvironment("Test"))
 {
     Console.WriteLine("--- Using SQLite File Database for Testing ---");
-
-    // Read connection string from appsettings.Test.json
     var connectionString = builder.Configuration.GetConnectionString("AppDb")
         ?? throw new InvalidOperationException("Connection string 'AppDb' missing in appsettings.Test.json");
 
@@ -62,7 +50,6 @@ if (builder.Environment.IsEnvironment("Test"))
         options.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
     });
 }
-
 else
 {
     builder.Services.AddDbContext<AppDbContext>(options =>
@@ -70,34 +57,27 @@ else
             builder.Configuration.GetConnectionString("AppDb"),
             sqlOptions =>
             {
-                sqlOptions.EnableRetryOnFailure(
-                    maxRetryCount: 10,
-                    maxRetryDelay: TimeSpan.FromSeconds(5),
-                    errorNumbersToAdd: null);
+                sqlOptions.EnableRetryOnFailure(10, TimeSpan.FromSeconds(5), null);
             }));
 }
 
 // ----------------------------------------------------
 // CORS
 // ----------------------------------------------------
-var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins")
-    .Get<string[]>() ?? new [] { "http://localhost:5173", "http://localhost:4173" };
-
+var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowVueClient", policy =>
         policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials());
+              .AllowAnyMethod());
 });
 
 // ----------------------------------------------------
 // JWT
 // ----------------------------------------------------
 var jwtSection = builder.Configuration.GetSection("Jwt");
-var jwtKey = jwtSection.GetValue<string>("Key")
-    ?? throw new InvalidOperationException("Jwt:Key missing");
+var jwtKey = jwtSection.GetValue<string>("Key") ?? throw new InvalidOperationException("Jwt:Key missing");
 var issuer = jwtSection.GetValue<string>("Issuer");
 var audience = jwtSection.GetValue<string>("Audience");
 
@@ -134,22 +114,13 @@ builder.Services.AddSingleton<PasswordService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "DZH API",
-        Version = "v1"
-    });
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "DZH API", Version = "v1" });
 
-    // XML documentation
     var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
     var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
     c.IncludeXmlComments(xmlPath);
-
-    // Enable Swagger annotations (process [SwaggerSchema], [SwaggerOperation], etc.)
     c.EnableAnnotations();
 
-
-    // JWT security scheme
     var jwtSecurityScheme = new OpenApiSecurityScheme
     {
         Scheme = "bearer",
@@ -164,90 +135,64 @@ builder.Services.AddSwaggerGen(c =>
             Type = ReferenceType.SecurityScheme
         }
     };
-
-    // Add "Bearer" definition
     c.AddSecurityDefinition(JwtBearerDefaults.AuthenticationScheme, jwtSecurityScheme);
 });
-
 
 var app = builder.Build();
 
 // ----------------------------------------------------
 // SEEDER-ONLY MODE
 // ----------------------------------------------------
-bool runSeeder = args.Contains("--seed");
+bool runSeeder = Environment.GetCommandLineArgs().Contains("--seed");
 
 if (runSeeder)
 {
     Console.WriteLine("--- Running in SEEDER-ONLY mode ---");
+    using var scope = app.Services.CreateScope();
+    var services = scope.ServiceProvider;
 
-    using (var scope = app.Services.CreateScope())
+    try
     {
-        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<AppDbContext>();
+        var passwordService = services.GetRequiredService<PasswordService>();
 
-        try
-        {
-            var db = services.GetRequiredService<AppDbContext>();
-            var passwordService = services.GetRequiredService<PasswordService>();
+        db.Database.Migrate(); // still allowed in seeder mode
+        DatabaseSeeder.SeedAll(db, passwordService);
 
-            db.Database.Migrate();
-            DatabaseSeeder.SeedAll(db, passwordService);
-
-            Console.WriteLine("Seeder complete.");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Seeder error: {ex.Message}");
-            Environment.Exit(1);
-        }
+        Console.WriteLine("Seeder complete.");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Seeder error: {ex.Message}");
+        Environment.Exit(1);
     }
 
     Environment.Exit(0);
 }
 
-// // ----------------------------------------------------
-// // TEST ENV MIGRATION + SEEDING
-// // ----------------------------------------------------
-// if (app.Environment.IsEnvironment("Test"))
-// {
-//     Console.WriteLine("--- Applying Migrations and Seeding Test DB ---");
+// ----------------------------------------------------
+// TEST ENV SEEDING (skip migrations)
+// ----------------------------------------------------
+if (app.Environment.IsEnvironment("Test"))
+{
+    Console.WriteLine("--- Seeding Test DB (without migrations) ---");
+    using var scope = app.Services.CreateScope();
+    var services = scope.ServiceProvider;
 
-//     using (var scope = app.Services.CreateScope())
-//     {
-//         try
-//         {
-//             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-//             var passwordService = scope.ServiceProvider.GetRequiredService<PasswordService>();
+    try
+    {
+        var db = services.GetRequiredService<AppDbContext>();
+        var passwordService = services.GetRequiredService<PasswordService>();
 
-//             db.Database.Migrate();
-//             DatabaseSeeder.SeedAll(db, passwordService);
+        DatabaseSeeder.SeedAll(db, passwordService); // do NOT call Migrate()
+        Console.WriteLine("Test DB ready.");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Test DB error: {ex.Message}");
+    }
+}
 
-//             Console.WriteLine("Test DB ready.");
-//         }
-//         catch (Exception ex)
-//         {
-//             Console.WriteLine($"Test DB error: {ex.Message}");
-//         }
-//     }
-// }
-// else
-// {
-//     using (var scope = app.Services.CreateScope())
-//     {
-//         var services = scope.ServiceProvider;
-//         var logger = services.GetRequiredService<ILogger<Program>>();
-//         var db = services.GetRequiredService<AppDbContext>();
-//         var env = services.GetRequiredService<IWebHostEnvironment>();
-
-//         var seedFlag = Environment.GetEnvironmentVariable("SEED_GP_DEMO");
-//         var argsFlag = args?.Contains("--seed-gp-demo") ?? false;
-
-//         // if (env.IsDevelopment() || seedFlag == "true" || argsFlag)
-//         // {
-//         //     await GeneralPractitionerDemoSeeder.SeedAsync(db, logger);
-//         // }
-//     }
-// }
 // ----------------------------------------------------
 // MIDDLEWARE PIPELINE
 // ----------------------------------------------------
@@ -260,7 +205,6 @@ if (!app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
-
 app.MapControllers();
 
 // ----------------------------------------------------
@@ -284,7 +228,6 @@ app.Lifetime.ApplicationStopped.Register(() =>
     if (app.Environment.IsEnvironment("Test"))
     {
         var sqlitePath = Path.Combine(Directory.GetCurrentDirectory(), "test.db");
-
         if (File.Exists(sqlitePath))
         {
             try
@@ -296,5 +239,29 @@ app.Lifetime.ApplicationStopped.Register(() =>
         }
     }
 });
+
+// ----------------------------------------------------
+// APPLY MIGRATIONS IN DEV/PROD ONLY
+// ----------------------------------------------------
+if (!app.Environment.IsEnvironment("Test"))
+{
+    using var scope = app.Services.CreateScope();
+    var services = scope.ServiceProvider;
+
+    try
+    {
+        var db = services.GetRequiredService<AppDbContext>();
+        if (db.Database.GetPendingMigrations().Any())
+        {
+            Console.WriteLine("--- Applying Migrations ---");
+            db.Database.Migrate();
+            Console.WriteLine("--- Migrations Applied Successfully ---");
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"An error occurred while migrating the database: {ex.Message}");
+    }
+}
 
 app.Run();

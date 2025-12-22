@@ -14,29 +14,23 @@ namespace Server.Controllers
     public class PatientController : ControllerBase
     {
         private readonly AppDbContext _db;
+        public PatientController(AppDbContext db) => _db = db;
 
-        public PatientController(AppDbContext db)
-        {
-            _db = db;
-        }
-
-        // GET: api/Patient
         // === REPORT COMMENT START ===
-        // DESCRIPTION: Retrieves the dashboard information for the authenticated patient.
-        // EXPECTED_OUTCOME: Successful status code (200).
-        // TEST_FILE: Controllers/PatientController.cs
+        // GET: api/Patient
+        // DESCRIPTION: Retrieves the personal dashboard and medical data for the patient.
+        // EXPECTED_OUTCOME: 200 OK with Patient/User data.
         // === REPORT COMMENT END ===
         [HttpGet]
         public async Task<IActionResult> GetDashboard()
         {
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId))
-                return Unauthorized();
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
 
-            var patient = await _db.Patients.Include(p => p.User).FirstOrDefaultAsync(p => p.UserId == Int32.Parse(userId));
-            if (patient == null)
-                return NotFound();
+            var patient = await _db.Patients.Include(p => p.User)
+                .FirstOrDefaultAsync(p => p.UserId == Int32.Parse(userId));
 
+            if (patient == null) return NotFound();
             return Ok(patient);
         }
     }
