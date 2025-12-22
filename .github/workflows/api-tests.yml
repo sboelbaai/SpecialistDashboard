@@ -112,6 +112,7 @@ jobs:
         run: |
           curl -s http://127.0.0.1:5000/swagger/v1/swagger.json -o swagger.json
           npx openapi-to-postmanv2 -s swagger.json -o postman_collection.json -p
+          # Ensure this script renames requests to include [METHOD] /url
           node postman_inject_tests.js
 
       # ----------------------------------------------------------------
@@ -127,7 +128,7 @@ jobs:
             --reporter-junitfull-export newman-report.xml
 
       # ----------------------------------------------------------------
-      # 12. Parse Newman Report (always runs)
+      # 12. Parse Newman Report (Updated for Discord)
       # ----------------------------------------------------------------
       - name: Parse Newman Report
         id: parse_report
@@ -136,51 +137,60 @@ jobs:
           python3 << 'EOF'
           import xml.etree.ElementTree as ET
           import os, re
+
           report_file = 'newman-report.xml'
           github_output = os.environ.get('GITHUB_OUTPUT')
 
           def sanitize(value):
-              return re.sub(r'[\n\r]+', ' | ', value).replace('%', '%%')
+              # Escape newlines and % for GitHub Actions / Discord compatibility
+              return re.sub(r'[\n\r]+', ' ', value).replace('%', '%%').replace('"', '')
 
           def set_output(name, value):
               with open(github_output, 'a') as fh:
-                  fh.write(f"{name}={sanitize(value)}\n")
+                  fh.write(f"{name}={value}\n")
 
           if not os.path.exists(report_file):
               set_output("passed", "None")
               set_output("failed", "Report missing")
-              set_output("failure_details", "Report missing")
               set_output("has_failures", "true")
               exit(0)
 
-          tree = ET.parse(report_file)
-          root = tree.getroot()
-          passed_list, failed_list = [], []
+          try:
+              tree = ET.parse(report_file)
+              root = tree.getroot()
+          except Exception:
+              set_output("failed", "XML Parsing Error")
+              set_output("has_failures", "true")
+              exit(0)
 
+          passed_list = []
+          failed_list = []
+
+          # 'testcase' nodes contain the result of the tests
           for testcase in root.iter('testcase'):
+              # Name will include [METHOD] /url because of postman_inject_tests.js
               name = testcase.attrib.get('name', 'unknown')
+              time = testcase.attrib.get('time', '0')
               failure = testcase.find('failure')
 
-              # Extract request info
-              method, url, status, size, duration = '', '', '', '', ''
-              request_node = testcase.find('request')
-              if request_node is not None:
-                  method = request_node.attrib.get('method', '')
-                  url = request_node.attrib.get('url', '')
-                  status = request_node.attrib.get('status', '')
-                  size = request_node.attrib.get('responseSize', '')
-                  duration = request_node.attrib.get('responseTime', '')
-              status_info = f"[{status}, {size}, {duration}ms]" if status else ""
-
               if failure is None:
-                  passed_list.append(f"✅ {name} {status_info}")
+                  passed_list.append(f"✅ {name} ({time}s)")
               else:
-                  fail_text = failure.text.strip() if failure.text else 'No details'
-                  fail_text = re.sub(r'\s+', ' ', fail_text)
-                  failed_list.append(f"❌ {name} {status_info} | {fail_text}")
+                  # Get failure message, sanitized and truncated
+                  fail_msg = failure.attrib.get('message', '') or failure.text or 'Check logs'
+                  fail_msg = sanitize(fail_msg[:60]) 
+                  failed_list.append(f"❌ {name} | {fail_msg}")
 
-          set_output("passed", "\n".join(passed_list) or "None")
-          set_output("failed", "\n".join(failed_list) or "None")
+          # Helper to limit message length for Discord (limit ~1024 chars per field)
+          def format_list(items):
+              if not items: return "None"
+              text = "\n".join(items)
+              if len(text) > 950:
+                  return text[:950] + "\n... (truncated)"
+              return text
+
+          set_output("passed", sanitize(format_list(passed_list)))
+          set_output("failed", sanitize(format_list(failed_list)))
           set_output("has_failures", "true" if failed_list else "false")
           EOF
 
@@ -195,13 +205,13 @@ jobs:
           status: ${{ job.status }}
           title: "DZH API Tests (${{ github.ref_name }})"
           description: |
-            **Test Resultaat:** ${{ steps.parse_report.outputs.has_failures == 'true' && '❌ FAILURES GEVONDEN' || '✅ ALLES GESLAAGD' }}
-
-            **PASSED Endpoints:**
-            ${{ steps.parse_report.outputs.passed }}
+            **Test Result:** ${{ steps.parse_report.outputs.has_failures == 'true' && '❌ FAILURES FOUND' || '✅ ALL PASSED' }}
 
             **FAILED Endpoints:**
             ${{ steps.parse_report.outputs.failed }}
+            
+            **PASSED Endpoints:**
+            ${{ steps.parse_report.outputs.passed }}
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
