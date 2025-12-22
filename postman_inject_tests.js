@@ -12,12 +12,6 @@ function injectTestsAndAuth(items) {
             injectTestsAndAuth(item.item);
         } else if (item.request) {
             const urlPath = item.request.url.path.join('/');
-            const method = item.request.method;
-
-            // --- CHANGE: Rename the item to include Method and URL ---
-            // This ensures it shows up in Newman logs and Discord
-            item.name = `[${method}] /${urlPath}  (${item.name})`; 
-
             item.event = item.event || [];
 
             // 1. LOGIN ENDPOINT
@@ -42,6 +36,7 @@ function injectTestsAndAuth(items) {
             
             // 2. REFRESH ENDPOINT
             else if (urlPath.toLowerCase().includes('auth/refresh')) {
+                // Ensure the refresh request body uses the stored variable
                 item.request.body = {
                     mode: "raw",
                     raw: JSON.stringify({ refreshToken: "{{refresh_token}}" }, null, 2),
@@ -85,4 +80,4 @@ function injectTestsAndAuth(items) {
 
 injectTestsAndAuth(collection.item);
 fs.writeFileSync(collectionPath, JSON.stringify(collection, null, 2));
-console.log('✅ Updated flow: Request names now include [METHOD] /url/path');
+console.log('✅ Updated flow: Login captures Refresh Token; Refresh endpoint uses it.');
