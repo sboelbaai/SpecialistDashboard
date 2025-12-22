@@ -22,8 +22,8 @@ public class GeneralPractitionerController : ControllerBase
         _logger = logger;
     }
 
-    // GET: api/Auth/GeneralPractitioner
     // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner
     // DESCRIPTION: Retrieves all general practitioners' names.
     // EXPECTED_OUTCOME: Successful status code (200).
     // TEST_FILE: Controllers/GeneralPractitionerController.cs
@@ -47,6 +47,7 @@ public class GeneralPractitionerController : ControllerBase
 
 
     // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/recent-dossier-requests
     // DESCRIPTION: Retrieves the 5 most recent health record access requests ordered by permission date.
     // EXPECTED_OUTCOME:
     //   - 200 OK: Up to 5 HealthRecord objects including Patient, Specialist, and GeneralPractitioner details
@@ -125,6 +126,7 @@ public class GeneralPractitionerController : ControllerBase
 
 
     // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/recent-completed-research
     // DESCRIPTION: Retrieves the 5 most recent completed research appointments (with results), filtered by General Practitioner.
     // EXPECTED_OUTCOME:
     //   - 200 OK: Up to 5 Appointment records including Patient, Specialist, Treatment, and Results
@@ -178,6 +180,7 @@ public class GeneralPractitionerController : ControllerBase
     }
 
     // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/approved-research-results
     // DESCRIPTION: Retrieves research results where permission has been given (PermissionGivenAt is not null).
     // EXPECTED_OUTCOME:
     //   - 200 OK: List of Appointments with approved results
@@ -247,6 +250,7 @@ public class GeneralPractitionerController : ControllerBase
     }
 
     // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/patients
     // TEST_CASE: DZH-19-TC1
     // DESCRIPTION: Retrieves all patients for a given GP (from query or token).
     // EXPECTED_OUTCOME:
@@ -288,6 +292,7 @@ public class GeneralPractitionerController : ControllerBase
     }
 
     // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/treatments
     // TEST_CASE: DZH-19-TC2
     // DESCRIPTION: Retrieves all treatments (id + name) for selection.
     // EXPECTED_OUTCOME:
@@ -315,6 +320,7 @@ public class GeneralPractitionerController : ControllerBase
     }
 
     // === REPORT COMMENT START ===
+    // POST: api/GeneralPractitioner/referrals
     // TEST_CASE: DZH-19-TC3
     // DESCRIPTION: Creates a referral from a GP to a specialist for a patient.
     // EXPECTED_OUTCOME:
@@ -357,6 +363,7 @@ public class GeneralPractitionerController : ControllerBase
     }
 
     // === REPORT COMMENT START ===
+    // INTERNAL: Helper (non-endpoint)
     // TEST_CASE: DZH-19-TC4
     // DESCRIPTION: Extracts GP id from the authenticated user's claims; returns null when missing/invalid.
     // EXPECTED_OUTCOME:
