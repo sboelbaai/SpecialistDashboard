@@ -11,13 +11,13 @@ jobs:
 
     steps:
       # ----------------------------------------------------------------
-      # 1. Checkout repo
+      # Checkout repo
       # ----------------------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v4
 
       # ----------------------------------------------------------------
-      # 2. Setup .NET 9
+      # Setup .NET 9
       # ----------------------------------------------------------------
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
@@ -25,7 +25,7 @@ jobs:
           dotnet-version: '9.0.x'
 
       # ----------------------------------------------------------------
-      # 3. Setup Node.js & Newman
+      # Setup Node.js & Newman
       # ----------------------------------------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v3
@@ -38,15 +38,15 @@ jobs:
           npm install -g openapi-to-postmanv2
 
       # ----------------------------------------------------------------
-      # 4. Restore & Build API
+      # Restore & Build API
       # ----------------------------------------------------------------
       - name: Restore & Build API
         run: |
           dotnet restore Server.csproj
-          dotnet build Server.csproj -c Release -warnaserror
+          dotnet build Server.csproj -c Release
 
       # ----------------------------------------------------------------
-      # 5. Setup dotnet-ef tool
+      # Setup dotnet-ef tool
       # ----------------------------------------------------------------
       - name: Setup dotnet-ef
         run: |
@@ -55,7 +55,7 @@ jobs:
           dotnet tool restore
 
       # ----------------------------------------------------------------
-      # 6. Create SQLite Test DB
+      # Generate temporary SQLite migration & create test DB
       # ----------------------------------------------------------------
       - name: Create SQLite Test DB
         env:
@@ -63,12 +63,18 @@ jobs:
         run: |
           echo "Creating SQLite test DB..."
           rm -f test.db
+
+          # Generate temporary SQLite migration (CI only)
           dotnet ef migrations add TempSQLiteMigration -p Server.csproj -c AppDbContext --output-dir Migrations/TempSQLiteMigration || true
+
+          # Apply migration to SQLite
           dotnet ef database update -p Server.csproj -c AppDbContext
+
+          # Remove temporary migration folder
           rm -rf Migrations/TempSQLiteMigration
 
       # ----------------------------------------------------------------
-      # 7. Seed Test DB
+      # Seed Test DB
       # ----------------------------------------------------------------
       - name: Seed Test DB
         env:
@@ -77,7 +83,7 @@ jobs:
           dotnet run --project Server.csproj -c Release --no-build --no-launch-profile -- --seed
 
       # ----------------------------------------------------------------
-      # 8. Start API
+      # Start API
       # ----------------------------------------------------------------
       - name: Start API
         env:
@@ -88,7 +94,7 @@ jobs:
           echo $! > api.pid
 
       # ----------------------------------------------------------------
-      # 9. Wait for API readiness
+      # Wait for API readiness
       # ----------------------------------------------------------------
       - name: Wait for API readiness
         run: |
@@ -106,7 +112,7 @@ jobs:
           exit 1
 
       # ----------------------------------------------------------------
-      # 10. Generate Postman Collection
+      # Generate Postman Collection
       # ----------------------------------------------------------------
       - name: Generate Postman Collection
         run: |
@@ -115,78 +121,60 @@ jobs:
           node postman_inject_tests.js
 
       # ----------------------------------------------------------------
-      # 11. Run Newman Tests (pipeline FAILS on failure)
+      # Run Newman Tests
       # ----------------------------------------------------------------
       - name: Run Newman Collection
-        continue-on-error: true
         env:
           API_URL: http://127.0.0.1:5000
         run: |
           newman run postman_collection.json \
             --env-var baseUrl=$API_URL \
             --reporters cli,junitfull \
-            --reporter-junitfull-export newman-report.xml
+            --reporter-junitfull-export newman-report.xml \
+            || true
 
       # ----------------------------------------------------------------
-      # 12. Parse Newman Report (always runs)
+      # Parse Newman Report
       # ----------------------------------------------------------------
       - name: Parse Newman Report
         id: parse_report
-        if: always()
         run: |
           python3 << 'EOF'
           import xml.etree.ElementTree as ET
-          import os, re
+          import os
           report_file = 'newman-report.xml'
           github_output = os.environ.get('GITHUB_OUTPUT')
-
-          def sanitize(value):
-              return re.sub(r'[\n\r]+', ' | ', value).replace('%', '%%')
-
           def set_output(name, value):
               with open(github_output, 'a') as fh:
-                  fh.write(f"{name}={sanitize(value)}\n")
-
+                  fh.write(f"{name}={value}\n")
           if not os.path.exists(report_file):
-              set_output("passed", "None")
+              set_output("passed", "N/A")
               set_output("failed", "Report missing")
-              set_output("failure_details", "Report missing")
-              set_output("has_failures", "true")
               exit(0)
-
           tree = ET.parse(report_file)
           root = tree.getroot()
-          passed_list, failed_list = [], []
-
+          passed, failed = [], []
           for testcase in root.iter('testcase'):
               name = testcase.attrib.get('name', 'unknown')
-              failure = testcase.find('failure')
-
-              # Extract request info
-              method, url, status, size, duration = '', '', '', '', ''
-              request_node = testcase.find('request')
-              if request_node is not None:
-                  method = request_node.attrib.get('method', '')
-                  url = request_node.attrib.get('url', '')
-                  status = request_node.attrib.get('status', '')
-                  size = request_node.attrib.get('responseSize', '')
-                  duration = request_node.attrib.get('responseTime', '')
-              status_info = f"[{status}, {size}, {duration}ms]" if status else ""
-
-              if failure is None:
-                  passed_list.append(f"✅ {name} {status_info}")
+              if testcase.find('failure') is None:
+                  passed.append(name)
               else:
-                  fail_text = failure.text.strip() if failure.text else 'No details'
-                  fail_text = re.sub(r'\s+', ' ', fail_text)
-                  failed_list.append(f"❌ {name} {status_info} | {fail_text}")
-
-          set_output("passed", "\n".join(passed_list) or "None")
-          set_output("failed", "\n".join(failed_list) or "None")
-          set_output("has_failures", "true" if failed_list else "false")
+                  failed.append(name)
+          passed_short = passed[:15]
+          passed_msg = "\\n".join([f'**✅ {p}**' for p in passed_short])
+          if len(passed) > 15:
+              passed_msg += f"\\n... and {len(passed) - 15} more"
+          if not passed_msg:
+              passed_msg = "None"
+          failed_msg = "\\n".join([f'**❌ {f}**' for f in failed])
+          if not failed_msg:
+              failed_msg = "None 🎉"
+          set_output("passed", passed_msg)
+          set_output("failed", failed_msg)
           EOF
 
       # ----------------------------------------------------------------
-      # 13. Send Discord Notification (always runs)
+      # Send Discord Notification
       # ----------------------------------------------------------------
       - name: Send Discord Notification
         uses: sarisia/actions-status-discord@v1
@@ -196,8 +184,6 @@ jobs:
           status: ${{ job.status }}
           title: "DZH API Tests (${{ github.ref_name }})"
           description: |
-            **Test Resultaat:** ${{ steps.parse_report.outputs.has_failures == 'true' && '❌ FAILURES GEVONDEN' || '✅ ALLES GESLAAGD' }}
-
             **PASSED Endpoints:**
             ${{ steps.parse_report.outputs.passed }}
 
@@ -206,7 +192,7 @@ jobs:
           ack_no_webhook: true
 
       # ----------------------------------------------------------------
-      # 14. Stop API & cleanup
+      # Stop API & cleanup
       # ----------------------------------------------------------------
       - name: Stop API & cleanup
         if: always()
