@@ -7,12 +7,6 @@ using Server.Models;
 
 namespace Server.Controllers;
 
- // === REPORT COMMENT START ===
- // GET: api/Patient
- // DESCRIPTION: Retrieves the personal dashboard and medical data for the patient.
- // EXPECTED_OUTCOME: 200 OK with Patient/User data.
- // === REPORT COMMENT END ===
-
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
@@ -23,34 +17,166 @@ public class PatientController : Controller
 
     public PatientController(AppDbContext context, ILogger<PatientController> logger)
     {
-        private readonly AppDbContext _db;
-        public PatientController(AppDbContext db) => _db = db;
-                
+        _context = context;
+        _logger = logger;
+    }
+    
+    // === REPORT COMMENT START ===
+    // GET: api/Patient/appointments
+    // TEST_CASE: DZH-16-TC1
+    // DESCRIPTION: Retrieves all appointments up to optional limit and optionally only future ones.
+    // EXPECTED_OUTCOME:
+    // - 200 OK: List of appointments
+    // - 204 No Content: No appointments available
+    // - 500 Internal Server Error: Unexpected server error
+    // TEST_FILE: Controllers/PatientController.cs
+    [HttpGet("appointments", Name = "GetAppointments")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult> GetAppointments([FromQuery] int limit = 0, [FromQuery] bool onlyUpcoming = false)
+    {
         // Extract userId from the access token
         var patient = await GetPatientFromClaims();
         if (patient == null)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            return Unauthorized("Invalid user token.");
+        }
 
-            var patient = await _db.Patients.Include(p => p.User)
-                .FirstOrDefaultAsync(p => p.UserId == Int32.Parse(userId));
+        try
+        {
+            // Retrieve all appointments for the current patient
+            var query = _context.Appointments
+                .Include(a => a.Patient)
+                .ThenInclude(p => p.User)
+                .Include(a => a.Specialist)
+                .ThenInclude(s => s.User)
+                .Include(a => a.Treatment)
+                .Where(a => a.PatientId == patient.PatientId)
+                .OrderBy(a => a.ScheduledAt)
+                .Select(a => new
+                {
+                    appointmentId = a.AppointmentId,
+                    scheduledAt = a.ScheduledAt,
+                    status = a.Status,
+                    results = a.Results,
+                    patient = new
+                    {
+                        user = new
+                        {
+                            name = (a.Patient.User.FirstName +
+                                    (string.IsNullOrEmpty(a.Patient.User.Infix)
+                                        ? " "
+                                        : " " + a.Patient.User.Infix + " ") + a.Patient.User.LastName).Trim()
+                        }
+                    },
+                    specialist = new
+                    {
+                        user = new
+                        {
+                            name = (a.Specialist.User!.FirstName +
+                                    (string.IsNullOrEmpty(a.Specialist.User.Infix)
+                                        ? " "
+                                        : " " + a.Specialist.User.Infix + " ") + a.Specialist.User.LastName).Trim()
+                        }
+                    },
+                    treatment = new
+                    {
+                        name = a.Treatment.Name,
+                        description = a.Treatment.Description
+                    }
+                });
 
-            if (patient == null) return NotFound();
-            return Ok(patient);
+            // Apply the onlyUpcoming filter if specified
+            if (onlyUpcoming)
+            {
+                query = query.Where(a => a.status != "Completed" && a.status != "Canceled");
+            }
+
+            var appointments = limit > 0
+                ? await query.Take(limit).ToListAsync()
+                : await query.ToListAsync();
+
+            if (appointments.Count == 0)
+            {
+                return NoContent(); // 204 when no appointments are found
+            }
+            
+            return Ok(appointments); // 200 with appointment data
+        }
+
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "An error occurred while retrieving appointments.");
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                "An error occurred while processing your request.");
         }
     }
     
+    // === REPORT COMMENT START ===
+    // GET: api/Patient/appointment-results
+    // TEST_CASE: DZH-16-TC2
+    // DESCRIPTION: Retrieves all appointment results up to an optional limit.
+    // EXPECTED_OUTCOME:
+    // - 200 OK: List of appointment results
+    // - 204 No Content: No results available
+    // - 500 Internal Server Error: Unexpected server error
+    // TEST_FILE: Controllers/PatientController.cs
+    [HttpGet("appointment-results", Name = "GetAppointmentResults")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult> GetAppointmentResults([FromQuery] int limit = 0)
+    {
+        // Extract userId from the access token
+        var patient = await GetPatientFromClaims();
+        if (patient == null)
+        {
+            return Unauthorized("Invalid user token.");
+        }
+        
+        try
+        {
+            // Retrieve all appointments for the current patient
+            var query = _context.Appointments
+                .OrderBy(a => a.ScheduledAt)
+                .Where(a => a.Results != null && a.Results != "")
+                .Where(a => a.PatientId == patient.PatientId)
+                .Select(a => new
+                {
+                    appointmentId = a.AppointmentId,
+                    results = a.Results
+            });
+            
+            var appointments = limit > 0 
+                ? await query.Take(limit).ToListAsync() 
+                : await query.ToListAsync();
+            
+            if (appointments.Count == 0)
+            {
+                return NoContent(); // 204 when no appointments are found
+            }
+            
+            return Ok(appointments); // 200 with appointment data
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "An error occurred while retrieving appointment results.");
+            return StatusCode(StatusCodes.Status500InternalServerError, "An error occurred while processing your request.");
+        }
+    }
     
-     // === REPORT COMMENT START ===
-      // DESCRIPTION: Retrieves notifications ordered descending by createdAt date to a limit set by the query parameter.
-      // EXPECTED_OUTCOME:
-      //   - 200 OK: Up [limit] notification objects
-      //   - 204 No Content: No recent notificaitons available
-      //   - 500 Error: Unexpected server error
-      // TEST_FILE: Controllers/PatientController.cs
-      // === REPORT COMMENT END ===
-    
+    // === REPORT COMMENT START ===
+    // GET: api/Patient/notifications
+    // TEST_CASE: DZH-16-TC3
+    // DESCRIPTION: Retrieves all notifications for the patient up to an optional limit.
+    // EXPECTED_OUTCOME:
+    // - 200 OK: List of notifications
+    // - 204 No Content: No notifications available
+    // - 500 Internal Server Error: Unexpected server error
+    // TEST_FILE: Controllers/PatientController.cs
     [HttpGet("notifications", Name = "GetNotifications")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
