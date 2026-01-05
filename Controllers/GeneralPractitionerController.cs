@@ -265,11 +265,11 @@ public class GeneralPractitionerController : ControllerBase
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId))
         {
-            return (false, null);
+            return null;
         }
 
         var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
-        return (true, gpForUser?.GeneralPractitionerId);
+        return gpForUser?.GeneralPractitionerId;
     }
 
     // === REPORT COMMENT START ===
@@ -428,5 +428,14 @@ public class GeneralPractitionerController : ControllerBase
     }
 
     private async Task<(bool hasUserId, int? gpId)> TryGetGpIdFromClaims()
+    {
+        var userIdClaim = User.FindFirst("UserId");
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out var userId))
+        {
+            return (false, null);
+        }
 
+        var gp = await _context.GeneralPractitioners.FirstOrDefaultAsync(g => g.UserId == userId);
+        return (true, gp?.GeneralPractitionerId);
+    }
 }
