@@ -155,6 +155,9 @@ namespace Server.Data
                     .WithMany(t => t.Referrals)
                     .HasForeignKey(r => r.TreatmentId)
                     .OnDelete(DeleteBehavior.Restrict);
+                
+                entity.Property(r => r.CreatedAt).HasColumnType("datetime2").IsRequired();
+                entity.Property(r => r.UsedDate).HasColumnType("datetime2");
             });
 
             modelBuilder.Entity<Appointment>(entity =>
