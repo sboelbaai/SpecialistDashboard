@@ -9,6 +9,7 @@ namespace Server.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = "GeneralPractitioner")]
 public class GeneralPractitionerController : ControllerBase
 {
     private readonly AppDbContext _context;
@@ -21,11 +22,13 @@ public class GeneralPractitionerController : ControllerBase
     }
 
     // === REPORT COMMENT START ===
-    // DESCRIPTION: Retrieves all general practitioners' names.
-    // EXPECTED_OUTCOME: Successful status code (200).
+    // GET: api/GeneralPractitioner
+    // DESCRIPTION: Retrieves all general practitioners (id + name) for selection lists.
+    // EXPECTED_OUTCOME: - 200 OK: List of general practitioners - 204 No Content: No practitioners available
     // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
     [HttpGet]
+    [AllowAnonymous] // Anyone can see the list of doctors (e.g., for registration)
     public async Task<IActionResult> GetGeneralPractitioners()
     {
         var practitioners = await _context.GeneralPractitioners
@@ -40,28 +43,24 @@ public class GeneralPractitionerController : ControllerBase
 
     // === REPORT COMMENT START ===
     // GET: api/GeneralPractitioner/recent-dossier-requests
-    // DESCRIPTION: Retrieves the 5 most recent health record access requests ordered by permission date.
-    // EXPECTED_OUTCOME:
-    //   - 200 OK: Up to 5 HealthRecord objects including Patient, Specialist, and GeneralPractitioner details
-    //   - 204 No Content: No recent dossier requests available
-    //   - 500 Error: Unexpected server error
+     // TEST_CASE: DZH-43-TC1.1, DZH-43-TC1.2, DZH-43-TC4
+    // DESCRIPTION: Retrieves last 5 dossier permission requests for the current GP.
+    // EXPECTED_OUTCOME:- 200 OK: List of requests with patient/specialist names and timestamps - 204 No Content: No recent requests for this GP - 403 Forbidden: Authenticated user not linked to a GP record - 401 Unauthorized: Missing or invalid token
     // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
-    [Authorize]
     [HttpGet("recent-dossier-requests", Name = "GetRecentDossierRequests")]
     public async Task<ActionResult> GetRecentDossierRequests()
     {
+        // ✅ LAYER 2: Get the specific GP ID to filter data
         var generalPractitionerId = await GetGpIdFromClaims();
-        if (generalPractitionerId == null) return Unauthorized();
+        
+        // If the User is a "GeneralPractitioner" role, but has no record in the GP table:
+        if (generalPractitionerId == null) return Forbid(); 
         
         var recentRequests = await _context.HealthRecords
             .Include(hr => hr.Patient).ThenInclude(p => p.User)
             .Include(hr => hr.Specialist).ThenInclude(s => s.User)
-            .Where(hr => hr.GeneralPractitionerId == generalPractitionerId)
-            .Where(hr =>
-                hr.Patient != null && hr.Patient.User != null &&
-                hr.Specialist != null && hr.Specialist.User != null &&
-                hr.GeneralPractitioner != null && hr.GeneralPractitioner.User != null)
+            .Where(hr => hr.GeneralPractitionerId == generalPractitionerId) // <--- Uses the ID
             .OrderByDescending(hr => hr.PermissionGivenAt)
             .Take(5)
             .ToListAsync();
@@ -88,12 +87,11 @@ public class GeneralPractitionerController : ControllerBase
     //   - 500 Error: Unexpected server error
     // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
-    [Authorize]
     [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
     public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch()
     {
         var generalPractitionerId = await GetGpIdFromClaims();
-        if (generalPractitionerId == null) return Unauthorized();
+        if (generalPractitionerId == null) return Forbid();
         
         var recentCompleted = await _context.Appointments
             .Include(a => a.Patient).ThenInclude(p => p.User)
@@ -112,19 +110,16 @@ public class GeneralPractitionerController : ControllerBase
 
     // === REPORT COMMENT START ===
     // GET: api/GeneralPractitioner/approved-research-results
-    // DESCRIPTION: Retrieves research results where permission has been given (PermissionGivenAt is not null).
-    // EXPECTED_OUTCOME:
-    //   - 200 OK: List of Appointments with approved results
-    //   - 204 No Content: No approved research results found
-    //   - 500 Error: Unexpected server error
+    // TEST_CASE: DZH-43-TC2.3, DZH-43-TC2.4, DZH-43-TC3
+    // DESCRIPTION: Retrieves research results that specialists approved for the current GP.
+    // EXPECTED_OUTCOME: - 200 OK: List with patient/specialist/treatment/result details- 204 No Content: No approved results for this GP - 403 Forbidden: Authenticated user not linked to a GP record- 401 Unauthorized: Missing or invalid token
     // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
-    [Authorize]
     [HttpGet("approved-research-results", Name = "GetApprovedResearchResults")]
     public async Task<ActionResult> GetApprovedResearchResults()
     {
         var generalPractitionerId = await GetGpIdFromClaims();
-        if (generalPractitionerId == null) return Unauthorized();
+        if (generalPractitionerId == null) return Forbid();
         
         var approvedResults = await _context.AppointmentResultPermissions
             .Where(arp => arp.PermissionGivenAt != null && arp.ReceiverId == generalPractitionerId)
@@ -269,8 +264,11 @@ public class GeneralPractitionerController : ControllerBase
     // === REPORT COMMENT END ===
     private async Task<int?> GetGpIdFromClaims()
     {
+        // This looks up the User ID (from the token) in the GP table
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        
         if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId)) return null;
+        
         var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
         return gpForUser?.GeneralPractitionerId;
     }
