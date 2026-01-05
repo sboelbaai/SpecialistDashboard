@@ -2,12 +2,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Server.Data;
 using Server.Models;
+using Server.Models.Requests;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
-
-namespace Server.Controllers;
-
-[ApiController]
+using Microsoft.AspNetCore.Http;
 [Route("api/[controller]")]
 [Authorize(Roles = "GeneralPractitioner")]
 public class GeneralPractitionerController : ControllerBase
@@ -51,10 +49,8 @@ public class GeneralPractitionerController : ControllerBase
     [HttpGet("recent-dossier-requests", Name = "GetRecentDossierRequests")]
     public async Task<ActionResult> GetRecentDossierRequests()
     {
-        // ✅ LAYER 2: Get the specific GP ID to filter data
-        var generalPractitionerId = await GetGpIdFromClaims();
-        
-        // If the User is a "GeneralPractitioner" role, but has no record in the GP table:
+        var (hasUserId, generalPractitionerId) = await TryGetGpIdFromClaims();
+        if (!hasUserId) return Unauthorized();
         if (generalPractitionerId == null) return Forbid(); 
         
         var recentRequests = await _context.HealthRecords
@@ -86,7 +82,8 @@ public class GeneralPractitionerController : ControllerBase
     [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
     public async Task<ActionResult<IEnumerable<Appointment>>> GetRecentCompletedResearch()
     {
-        var generalPractitionerId = await GetGpIdFromClaims();
+        var (hasUserId, generalPractitionerId) = await TryGetGpIdFromClaims();
+        if (!hasUserId) return Unauthorized();
         if (generalPractitionerId == null) return Forbid();
         
         var recentCompleted = await _context.Appointments
@@ -114,7 +111,8 @@ public class GeneralPractitionerController : ControllerBase
     [HttpGet("approved-research-results", Name = "GetApprovedResearchResults")]
     public async Task<ActionResult> GetApprovedResearchResults()
     {
-        var generalPractitionerId = await GetGpIdFromClaims();
+        var (hasUserId, generalPractitionerId) = await TryGetGpIdFromClaims();
+        if (!hasUserId) return Unauthorized();
         if (generalPractitionerId == null) return Forbid();
         
         var approvedResults = await _context.AppointmentResultPermissions
@@ -136,14 +134,124 @@ public class GeneralPractitionerController : ControllerBase
         return Ok(approvedResults);
     }
 
-    private async Task<int?> GetGpIdFromClaims()
+    // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/medical-dossiers
+    // DESCRIPTION: Retrieves all patients for the current GP with their latest medical dossier.
+    // EXPECTED_OUTCOME: 200 OK with patient + dossier data, 204 No Content when GP has no patients, 403 when user is not linked to a GP.
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // === REPORT COMMENT END ===
+    [HttpGet("medical-dossiers")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> GetMedicalDossiers()
     {
-        // This looks up the User ID (from the token) in the GP table
-        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        
-        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId)) return null;
-        
-        var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
-        return gpForUser?.GeneralPractitionerId;
+        try
+        {
+            var (hasUserId, generalPractitionerId) = await TryGetGpIdFromClaims();
+            if (!hasUserId) return Unauthorized();
+            if (generalPractitionerId == null) return Forbid();
+
+            var dossiers = await _context.Patients
+                .Where(p => p.GeneralPractitionerId == generalPractitionerId)
+                .Include(p => p.User)
+                .Select(p => new
+                {
+                    patientId = p.PatientId,
+                    patientName = ($"{p.User.FirstName} {(string.IsNullOrWhiteSpace(p.User.Infix) ? string.Empty : p.User.Infix + " ")}{p.User.LastName}").Trim(),
+                    healthRecord = _context.HealthRecords
+                        .Where(hr => hr.PatientId == p.PatientId && hr.GeneralPractitionerId == generalPractitionerId)
+                        .OrderByDescending(hr => hr.PermissionGivenAt ?? DateTime.MinValue)
+                        .Select(hr => new
+                        {
+                            healthRecordId = hr.HealthRecordId,
+                            content = hr.Content,
+                            permissionGivenAt = hr.PermissionGivenAt
+                        })
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
+
+            if (dossiers.Count == 0) return NoContent();
+            return Ok(dossiers);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error while fetching medical dossiers for GP");
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Er ging iets mis bij het ophalen van de dossiers." });
+        }
     }
+
+    // === REPORT COMMENT START ===
+    // PUT: api/GeneralPractitioner/medical-dossiers/{patientId}
+    // DESCRIPTION: Updates the medical dossier content for a patient belonging to the current GP.
+    // EXPECTED_OUTCOME: 200 OK with updated dossier, 404 when dossier/patient not found for this GP, 403 when user is not linked to a GP.
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // === REPORT COMMENT END ===
+    [HttpPut("medical-dossiers/{patientId:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> UpdateMedicalDossier(int patientId, [FromBody] UpdateMedicalDossierRequest request)
+    {
+        if (request == null)
+            return BadRequest(new { message = "Ongeldige request body." });
+
+        try
+        {
+            var (hasUserId, generalPractitionerId) = await TryGetGpIdFromClaims();
+            if (!hasUserId) return Unauthorized();
+            if (generalPractitionerId == null) return Forbid();
+
+            var patient = await _context.Patients
+                .Include(p => p.User)
+                .FirstOrDefaultAsync(p => p.PatientId == patientId && p.GeneralPractitionerId == generalPractitionerId);
+
+            if (patient == null)
+                return NotFound(new { message = "Patient niet gevonden voor deze huisarts." });
+
+            var record = await _context.HealthRecords
+                .FirstOrDefaultAsync(hr => hr.PatientId == patientId && hr.GeneralPractitionerId == generalPractitionerId);
+
+            if (record == null)
+                return NotFound(new { message = "Geen medisch dossier gevonden voor deze patient." });
+
+            record.Content = request.Content;
+            record.PermissionGivenAt = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                healthRecordId = record.HealthRecordId,
+                content = record.Content,
+                permissionGivenAt = record.PermissionGivenAt,
+                patientId = patient.PatientId,
+                patientName = ($"{patient.User.FirstName} {(string.IsNullOrWhiteSpace(patient.User.Infix) ? string.Empty : patient.User.Infix + " ")}{patient.User.LastName}").Trim()
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error while updating medical dossier for patient {PatientId}", patientId);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Er ging iets mis bij het opslaan van het dossier." });
+        }
+    }
+
+    private async Task<(bool hasUserId, int? gpId)> TryGetGpIdFromClaims()
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId))
+        {
+            return (false, null);
+        }
+
+        var gpForUser = await _context.GeneralPractitioners.FirstOrDefaultAsync(gp => gp.UserId == userId);
+        return (true, gpForUser?.GeneralPractitionerId);
+    }
+
 }
