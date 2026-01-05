@@ -1,0 +1,182 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Server.Data;
+using Server.Models;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+
+namespace Server.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize(Roles = "Specialist")]
+public class SpecialistController : ControllerBase
+{
+    private readonly AppDbContext _context;
+    private readonly ILogger<SpecialistController> _logger;
+
+    public SpecialistController(AppDbContext context, ILogger<SpecialistController> logger)
+    {
+        _context = context;
+        _logger = logger;
+    }
+
+    // === REPORT COMMENT START ===
+    // GET: api/Specialist/appointments
+    // DESCRIPTION: Retrieves all appointments for the current specialist.
+    // EXPECTED_OUTCOME: - 200 OK: List of appointments for this specialist - 204 No Content: No appointments found - 403 Forbidden: Authenticated user not linked to a specialist record - 401 Unauthorized: Missing or invalid token
+    // TEST_FILE: Controllers/SpecialistController.cs
+    // === REPORT COMMENT END ===
+    [HttpGet("appointments", Name = "GetSpecialistAppointments")]
+    public async Task<ActionResult> GetSpecialistAppointments()
+    {
+        var specialistId = await GetSpecialistIdFromClaims();
+        if (specialistId == null) return Forbid();
+
+        var appointments = await _context.Appointments
+            .Include(a => a.Patient).ThenInclude(p => p!.User)
+            .Include(a => a.Patient).ThenInclude(p => p!.InsuranceCompany)
+            .Include(a => a.Specialist).ThenInclude(s => s!.User)
+            .Include(a => a.Treatment)
+            .Where(a => a.SpecialistId == specialistId)
+            .OrderBy(a => a.ScheduledAt)
+            .Select(a => new
+            {
+                appointmentId = a.AppointmentId,
+                scheduledAt = a.ScheduledAt,
+                status = a.Status,
+                results = a.Results,
+                patient = new
+                {
+                    patientId = a.Patient!.PatientId,
+                    user = new
+                    {
+                        firstName = a.Patient.User!.FirstName ?? "",
+                        infix = a.Patient.User.Infix,
+                        lastName = a.Patient.User.LastName ?? "",
+                        name = $"{a.Patient.User.FirstName} {a.Patient.User.Infix} {a.Patient.User.LastName}".Replace("  ", " ").Trim()
+                    },
+                    insuranceCompany = new
+                    {
+                        name = a.Patient.InsuranceCompany != null ? a.Patient.InsuranceCompany.Name : null
+                    }
+                },
+                treatment = new
+                {
+                    treatmentId = a.Treatment!.TreatmentId,
+                    name = a.Treatment.Name
+                }
+            })
+            .ToListAsync();
+
+        if (appointments.Count == 0) return NoContent();
+        return Ok(appointments);
+    }
+
+    // === REPORT COMMENT START ===
+    // GET: api/Specialist/appointments/{id}
+    // DESCRIPTION: Retrieves detailed information about a specific appointment, including patient, insurance company, specialist, referral, treatment, and health record (if accessible).
+    // EXPECTED_OUTCOME: - 200 OK: Full appointment details - 404 Not Found: Appointment does not exist - 403 Forbidden: Appointment belongs to another specialist or user not linked to specialist record - 401 Unauthorized: Missing or invalid token
+    // TEST_FILE: Controllers/SpecialistController.cs
+    // === REPORT COMMENT END ===
+    [HttpGet("appointments/{id}", Name = "GetSpecialistAppointmentById")]
+    public async Task<ActionResult> GetSpecialistAppointmentById(int id)
+    {
+        var specialistId = await GetSpecialistIdFromClaims();
+        if (specialistId == null) return Forbid();
+
+        var appointment = await _context.Appointments
+            .Include(a => a.Patient).ThenInclude(p => p!.User)
+            .Include(a => a.Patient).ThenInclude(p => p!.InsuranceCompany)
+            .Include(a => a.Patient).ThenInclude(p => p!.GeneralPractitioner).ThenInclude(gp => gp!.User)
+            .Include(a => a.Specialist).ThenInclude(s => s!.User)
+            .Include(a => a.Treatment)
+            .Where(a => a.AppointmentId == id && a.SpecialistId == specialistId)
+            .FirstOrDefaultAsync();
+
+        if (appointment == null) return NotFound();
+
+        // Check if specialist has access to health record
+        var hasHealthRecordAccess = await _context.HealthRecords
+            .AnyAsync(hr => hr.PatientId == appointment.PatientId 
+                         && hr.SpecialistId == specialistId 
+                         && hr.PermissionGivenAt != null);
+
+        var healthRecord = hasHealthRecordAccess
+            ? await _context.HealthRecords
+                .Where(hr => hr.PatientId == appointment.PatientId && hr.SpecialistId == specialistId)
+                .Select(hr => new
+                {
+                    healthRecordId = hr.HealthRecordId,
+                    content = hr.Content,
+                    permissionGivenAt = hr.PermissionGivenAt
+                })
+                .FirstOrDefaultAsync()
+            : null;
+
+        var result = new
+        {
+            appointmentId = appointment.AppointmentId,
+            scheduledAt = appointment.ScheduledAt,
+            status = appointment.Status,
+            results = appointment.Results,
+            patient = new
+            {
+                patientId = appointment.Patient!.PatientId,
+                user = new
+                {
+                    firstName = appointment.Patient.User!.FirstName ?? "",
+                    infix = appointment.Patient.User.Infix,
+                    lastName = appointment.Patient.User.LastName ?? "",
+                    name = $"{appointment.Patient.User.FirstName} {appointment.Patient.User.Infix} {appointment.Patient.User.LastName}".Replace("  ", " ").Trim()
+                },
+                insuranceCompany = appointment.Patient.InsuranceCompany != null ? new
+                {
+                    insuranceCompanyId = appointment.Patient.InsuranceCompany.InsuranceCompanyId,
+                    name = appointment.Patient.InsuranceCompany.Name
+                } : null,
+                generalPractitioner = appointment.Patient.GeneralPractitioner != null ? new
+                {
+                    generalPractitionerId = appointment.Patient.GeneralPractitioner.GeneralPractitionerId,
+                    user = new
+                    {
+                        firstName = appointment.Patient.GeneralPractitioner.User!.FirstName ?? "",
+                        infix = appointment.Patient.GeneralPractitioner.User.Infix,
+                        lastName = appointment.Patient.GeneralPractitioner.User.LastName ?? "",
+                        name = $"{appointment.Patient.GeneralPractitioner.User.FirstName} {appointment.Patient.GeneralPractitioner.User.Infix} {appointment.Patient.GeneralPractitioner.User.LastName}".Replace("  ", " ").Trim()
+                    }
+                } : null
+            },
+            specialist = appointment.Specialist != null ? new
+            {
+                specialistId = appointment.Specialist.SpecialistId,
+                user = new
+                {
+                    firstName = appointment.Specialist.User!.FirstName ?? "",
+                    infix = appointment.Specialist.User.Infix,
+                    lastName = appointment.Specialist.User.LastName ?? "",
+                    name = $"{appointment.Specialist.User.FirstName} {appointment.Specialist.User.Infix} {appointment.Specialist.User.LastName}".Replace("  ", " ").Trim()
+                }
+            } : null,
+            treatment = appointment.Treatment != null ? new
+            {
+                treatmentId = appointment.Treatment.TreatmentId,
+                name = appointment.Treatment.Name,
+                description = appointment.Treatment.Description
+            } : null,
+            healthRecord = healthRecord
+        };
+
+        return Ok(result);
+    }
+
+    private async Task<int?> GetSpecialistIdFromClaims()
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        
+        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out var userId)) return null;
+        
+        var specialist = await _context.Specialists.FirstOrDefaultAsync(s => s.UserId == userId);
+        return specialist?.SpecialistId;
+    }
+}
