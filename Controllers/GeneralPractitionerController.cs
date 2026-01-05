@@ -254,4 +254,51 @@ public class GeneralPractitionerController : ControllerBase
         return (true, gpForUser?.GeneralPractitionerId);
     }
 
+    // === REPORT COMMENT START ===
+    // POST: api/GeneralPractitioner/dossier-requests/{healthRecordId}/send
+    // DESCRIPTION: Sends (publishes) a medical dossier to a specialist, updating PermissionGivenAt timestamp.
+    // EXPECTED_OUTCOME: 200 OK with updated dossier, 404 when dossier not found for this GP, 401/403 when user unauthorized.
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // === REPORT COMMENT END ===
+    [HttpPost("dossier-requests/{healthRecordId:int}/send")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> SendDossierToSpecialist(int healthRecordId)
+    {
+        try
+        {
+            var (hasUserId, generalPractitionerId) = await TryGetGpIdFromClaims();
+            if (!hasUserId) return Unauthorized();
+            if (generalPractitionerId == null) return Forbid();
+
+            var record = await _context.HealthRecords
+                .Include(hr => hr.Patient).ThenInclude(p => p.User)
+                .Include(hr => hr.Specialist).ThenInclude(s => s.User)
+                .FirstOrDefaultAsync(hr => hr.HealthRecordId == healthRecordId && hr.GeneralPractitionerId == generalPractitionerId);
+
+            if (record == null)
+                return NotFound(new { message = "Medisch dossier niet gevonden voor deze huisarts." });
+
+            record.PermissionGivenAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                healthRecordId = record.HealthRecordId,
+                content = record.Content,
+                permissionGivenAt = record.PermissionGivenAt,
+                patient = new { user = new { name = $"{record.Patient?.User?.FirstName} {record.Patient?.User?.LastName}".Trim() } },
+                specialist = new { user = new { name = $"{record.Specialist?.User?.FirstName} {record.Specialist?.User?.LastName}".Trim() } }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error while sending dossier {HealthRecordId} to specialist", healthRecordId);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Er ging iets mis bij het verzenden van het dossier." });
+        }
+    }
+
 }
