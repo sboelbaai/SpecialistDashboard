@@ -56,8 +56,8 @@ public class GeneralPractitionerController : ControllerBase
         var recentRequests = await _context.HealthRecords
             .Include(hr => hr.Patient).ThenInclude(p => p.User)
             .Include(hr => hr.Specialist).ThenInclude(s => s.User)
-            .Where(hr => hr.GeneralPractitionerId == generalPractitionerId) // <--- Uses the ID
-            .OrderByDescending(hr => hr.PermissionGivenAt)
+            .Where(hr => hr.GeneralPractitionerId == generalPractitionerId && hr.PermissionGivenAt == null)
+            .OrderByDescending(hr => hr.HealthRecordId)
             .Take(5)
             .ToListAsync();
         
@@ -283,7 +283,7 @@ public class GeneralPractitionerController : ControllerBase
                 return NotFound(new { message = "Medisch dossier niet gevonden voor deze huisarts." });
 
             record.PermissionGivenAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
+            var changesCount = await _context.SaveChangesAsync();
 
             return Ok(new
             {
