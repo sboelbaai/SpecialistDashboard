@@ -20,7 +20,7 @@ public class GeneralPractitionerController : ControllerBase
         _context = context;
         _logger = logger;
     }
-    
+
     // === REPORT COMMENT START ===
     // GET: api/GeneralPractitioner
     // DESCRIPTION: Retrieves all general practitioners (id + name) for selection lists.
@@ -78,9 +78,13 @@ public class GeneralPractitionerController : ControllerBase
 
     // === REPORT COMMENT START ===
     // GET: api/GeneralPractitioner/recent-completed-research
-    // TEST_CASE: DZH-43-TC2.1, DZH-43-TC2.2, DZH-43-TC2.5
-    // DESCRIPTION: Retrieves completed research appointments for patients of current GP not yet permitted to GP.
-    // EXPECTED_OUTCOME: - 200 OK: List of appointments with patient/specialist/treatment details- 204 No Content: No matching completed research - 403 Forbidden: Authenticated user not linked to a GP record - 401 Unauthorized: Missing or invalid token
+    // DESCRIPTION: Retrieves the 5 most recent completed research appointments (with results), filtered by General Practitioner.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: Up to 5 Appointment records including Patient, Specialist, Treatment, and Results
+    //   - 204 No Content: No completed research found for the given GP
+    //   - 401 Unauthorized: Missing required generalPractitionerId
+    //   - 404 Not Found: Provided generalPractitionerId does not exist
+    //   - 500 Error: Unexpected server error
     // TEST_FILE: Controllers/GeneralPractitionerController.cs
     // === REPORT COMMENT END ===
     [HttpGet("recent-completed-research", Name = "GetRecentCompletedResearch")]
@@ -136,6 +140,128 @@ public class GeneralPractitionerController : ControllerBase
         return Ok(approvedResults);
     }
 
+    // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/patients
+    // TEST_CASE: DZH-19-TC1
+    // DESCRIPTION: Retrieves all patients for a given GP (from query or token).
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: List of patients (id + formatted name)
+    //   - 204 No Content: No patients found for the GP
+    //   - 401 Unauthorized: Missing/invalid GP identity
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // === REPORT COMMENT END ===
+    [Authorize]
+    [HttpGet("patients")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult> GetPatients([FromQuery] int? generalPractitionerId)
+    {
+        var gpId = generalPractitionerId ?? await GetGpIdFromClaims();
+        if (gpId == null)
+        {
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
+        }
+
+        var patients = await _context.Patients
+            .Include(p => p.User)
+            .Where(p => p.GeneralPractitionerId == gpId)
+            .Select(p => new
+            {
+                patientId = p.PatientId,
+                name = (p.User.FirstName + (string.IsNullOrEmpty(p.User.Infix) ? " " : " " + p.User.Infix + " ") + p.User.LastName).Trim()
+            })
+            .ToListAsync();
+
+        if (patients.Count == 0)
+        {
+            return NoContent();
+        }
+
+        return Ok(patients);
+    }
+
+    // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/treatments
+    // TEST_CASE: DZH-19-TC2
+    // DESCRIPTION: Retrieves all treatments (id + name) for selection.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: List of treatments
+    //   - 204 No Content: No treatments available
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // === REPORT COMMENT END ===
+    [Authorize]
+    [HttpGet("treatments")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> GetTreatments()
+    {
+        var treatments = await _context.Treatments
+            .Select(t => new { treatmentId = t.TreatmentId, name = t.Name })
+            .ToListAsync();
+
+        if (treatments.Count == 0)
+        {
+            return NoContent();
+        }
+
+        return Ok(treatments);
+    }
+
+    // === REPORT COMMENT START ===
+    // POST: api/GeneralPractitioner/referrals
+    // TEST_CASE: DZH-19-TC3
+    // DESCRIPTION: Creates a referral from a GP to a specialist for a patient.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: Referral created, returns referralId
+    //   - 400 Bad Request: Patient not linked to GP or treatment invalid
+    //   - 401 Unauthorized: Missing/invalid GP identity
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // === REPORT COMMENT END ===
+    [Authorize]
+    [HttpPost("referrals")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult> CreateReferral([FromBody] Referral referral)
+    {
+        var gpId = referral.GeneralPractitionerId != 0 ? referral.GeneralPractitionerId : (int?)(await GetGpIdFromClaims());
+        if (gpId == null)
+        {
+            return Unauthorized(new { message = "Missing or invalid user identity in access token" });
+        }
+
+        var patient = await _context.Patients.FirstOrDefaultAsync(p => p.PatientId == referral.PatientId);
+        if (patient == null || patient.GeneralPractitionerId != gpId)
+        {
+            return BadRequest(new { message = "Invalid patient for this general practitioner" });
+        }
+
+        var treatmentExists = await _context.Treatments.AnyAsync(t => t.TreatmentId == referral.TreatmentId);
+        if (!treatmentExists)
+        {
+            return BadRequest(new { message = "Invalid treatment" });
+        }
+
+        referral.GeneralPractitionerId = gpId.Value;
+        _context.Referrals.Add(referral);
+        await _context.SaveChangesAsync();
+
+        return Ok(new { referralId = referral.ReferralId });
+    }
+
+    // === REPORT COMMENT START ===
+    // INTERNAL: Helper (non-endpoint)
+    // TEST_CASE: DZH-19-TC4
+    // DESCRIPTION: Extracts GP id from the authenticated user's claims; returns null when missing/invalid.
+    // EXPECTED_OUTCOME:
+    //   - int? GP id when user has a valid NameIdentifier claim mapped to a GP
+    //   - null when claim is missing/invalid or no GP is linked
+    // TEST_FILE: Controllers/GeneralPractitionerController.cs
+    // === REPORT COMMENT END ===
     private async Task<int?> GetGpIdFromClaims()
     {
         // This looks up the User ID (from the token) in the GP table
