@@ -19,6 +19,15 @@ public class DashboardController : ControllerBase
         _logger = logger;
     }
     
+    // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/treatments
+    // TEST_CASE: DZH-30-TC2
+    // DESCRIPTION: Retrieves all treatments (id + name) for selection.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: List of treatments
+    //   - 204 No Content: No treatments available
+    // TEST_FILE: Controllers/SpecialistController.cs
+    // === REPORT COMMENT END ===
     [HttpGet("appointments")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -51,9 +60,15 @@ public class DashboardController : ControllerBase
         return Ok(appointments);
     }
 
-    /// <summary>
-    /// Retrieves the 5 most recent notifications.
-    /// </summary>
+    // === REPORT COMMENT START ===
+    // GET: api/GeneralPractitioner/treatments
+    // TEST_CASE: DZH-30-TC2
+    // DESCRIPTION: Retrieves all treatments (id + name) for selection.
+    // EXPECTED_OUTCOME:
+    //   - 200 OK: List of treatments
+    //   - 204 No Content: No treatments available
+    // TEST_FILE: Controllers/SpecialistController.cs
+    // === REPORT COMMENT END ===
     [HttpGet("notifications")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
