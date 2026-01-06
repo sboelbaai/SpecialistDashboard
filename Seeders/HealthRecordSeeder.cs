@@ -29,7 +29,7 @@ namespace Server.Seeders
                     SpecialistId = spec.SpecialistId,
                     PatientId = pick.PatientId,
                     Content = $"Demo dossier toegang #{i + 1} voor patiënt {pick.PatientId}",
-                    PermissionGivenAt = baseTime.AddMinutes(-(i + 1) * 3)
+                    PermissionGivenAt = null  // Pending request (not yet sent)
                 });
             }
 

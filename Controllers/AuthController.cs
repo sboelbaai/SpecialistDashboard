@@ -23,6 +23,36 @@ namespace Server.Controllers
             _passwordService = passwordService;
         }
 
+        // ----------------------------------------------------------------
+        // NEW METHOD: SWAGGER SPECIFIC LOGIN (Consumes Form Data)
+        // ----------------------------------------------------------------
+        /// <summary>
+        /// Specific endpoint for Swagger UI OAuth2 Password Flow.
+        /// Consumes application/x-www-form-urlencoded.
+        /// </summary>
+        [HttpPost("SwaggerLogin")]
+        [Consumes("application/x-www-form-urlencoded")]
+        [AllowAnonymous]
+        [ApiExplorerSettings(IgnoreApi = true)] // Optional: Hides this from the Swagger list itself to keep it clean, but the button still works
+        public async Task<IActionResult> SwaggerLogin([FromForm] string username, [FromForm] string password)
+        {
+            
+            var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == username);
+
+            if (user == null || !_passwordService.VerifyPassword(password, user.PasswordHash))
+            {
+                return Unauthorized(new { error = "invalid_grant", error_description = "Invalid email or password" });
+            }
+
+            var accessToken = _tokenService.GenerateAccessToken(user);
+            
+            return Ok(new
+            {
+                access_token = accessToken,
+                token_type = "Bearer",
+                expires_in = int.Parse(Environment.GetEnvironmentVariable("JWT_EXPIRE_MINUTES") ?? "60") * 60
+            });
+        }
 
         // === REPORT COMMENT START ===
         // POST: api/Auth/RegisterPatient
@@ -30,12 +60,6 @@ namespace Server.Controllers
         // EXPECTED_OUTCOME: Successful status code (201).
         // TEST_FILE: Controllers/AuthController.cs
         // === REPORT COMMENT END ===
-
-
-        /// <summary>
-        /// Registers a new patient user.
-        /// </summary>
-        
         [HttpPost("RegisterPatient")]
         [AllowAnonymous]
         [Consumes("application/json")]
@@ -48,7 +72,6 @@ namespace Server.Controllers
             if (await _db.Users.AnyAsync(u => u.Email == req.Email))
                 return Conflict(new { message = "Email already registered" });
 
-            // Validate required fields
             if (string.IsNullOrWhiteSpace(req.Email) ||
                 string.IsNullOrWhiteSpace(req.FirstName) ||
                 string.IsNullOrWhiteSpace(req.LastName) ||
@@ -86,7 +109,6 @@ namespace Server.Controllers
             if (insurance == null)
                 return BadRequest(new { message = "Zorgverzekering bestaat niet." });
 
-            // Use EF Core execution strategy to handle SQL Server retries
             var strategy = _db.Database.CreateExecutionStrategy();
 
             return await strategy.ExecuteAsync(async () =>
@@ -135,17 +157,12 @@ namespace Server.Controllers
             });
         }
 
-       
-        // === REPORT COMMENT START ===
+         // === REPORT COMMENT START ===
         // POST: api/Auth/login
         // DESCRIPTION: Checks login details of user.
         // EXPECTED_OUTCOME: Successful status code (200) with a new TokenResponse.
         // TEST_FILE: Controllers/AuthController.cs
         // === REPORT COMMENT END ===
-
-        /// <summary>
-        /// Logs in a user by checking their email and password.
-        /// </summary>
         [HttpPost("login")]
         [AllowAnonymous]
         [Produces("application/json")]
@@ -175,8 +192,6 @@ namespace Server.Controllers
             return Ok(resp);
         }
 
-
-     
         // === REPORT COMMENT START ===
         // POST: api/Auth/refresh
         // DESCRIPTION: Refreshes AccessToken of a user using the RefreshToken.
@@ -186,7 +201,6 @@ namespace Server.Controllers
         [HttpPost("refresh")]
         public async Task<IActionResult> Refresh(RefreshRequest req)
         {
-            Console.WriteLine("Cockring");
             if (string.IsNullOrEmpty(req.RefreshToken)) return BadRequest();
 
             var existing = await _tokenService.GetRefreshTokenAsync(req.RefreshToken);
@@ -201,7 +215,6 @@ namespace Server.Controllers
             var user = existing.User ?? await _db.Users.FindAsync(existing.UserId);
             if (user == null) return Unauthorized();
 
-            // rotate refresh token
             await _tokenService.RevokeRefreshTokenAsync(existing);
 
             var newRefresh = _tokenService.GenerateRefreshToken();
@@ -218,7 +231,6 @@ namespace Server.Controllers
             });
         }
 
-    
         // === REPORT COMMENT START ===
         // POST: api/Auth/logout
         // DESCRIPTION: Logs user out by removing the refresh token.

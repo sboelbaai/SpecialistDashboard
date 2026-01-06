@@ -18,10 +18,12 @@ namespace Server.Models
         [DefaultValue(1)]
         [SwaggerSchema(Description = "Voorbeeld: 1")]
         public int UserId { get; set; }
+        
         [Required]
         [DefaultValue(1)]
         [SwaggerSchema(Description = "Voorbeeld: 1")]
         public int GeneralPractitionerId { get; set; }
+        
         [Required]
         [DefaultValue(1)]
         [SwaggerSchema(Description = "Voorbeeld: 1")]
@@ -34,6 +36,7 @@ namespace Server.Models
         public ICollection<Appointment>? Appointments { get; set; }
         public ICollection<Referral>? Referrals { get; set; }
         public ICollection<HealthRecord>? HealthRecords { get; set; }
+        
         [JsonIgnore]
         public InsuranceCompany InsuranceCompany { get; set; } = null!;
     }

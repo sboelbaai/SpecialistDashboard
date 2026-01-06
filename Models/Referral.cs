@@ -10,10 +10,12 @@ namespace Server.Models
         [DefaultValue(1)]
         [SwaggerSchema(Description = "Voorbeeld: 1")]
         public int ReferralId { get; set; }
+      
         [Required]
         [DefaultValue("12/12/2023")]
         [SwaggerSchema(Description = "Voorbeeld: 12/12/2023")]
         public DateTime CreatedAt { get; set; }
+      
         [SwaggerSchema(Description = "Voorbeeld: 01/01/2024")]
         public DateTime? UsedDate { get; set; }
 
