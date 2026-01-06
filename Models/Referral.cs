@@ -1,10 +1,13 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel;
 
 namespace Server.Models
 {
     public class Referral
     {
+        [Required]
+        [DefaultValue(1)]
         public int ReferralId { get; set; }
 
         // Foreign keys

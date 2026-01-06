@@ -3,15 +3,22 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-using Microsoft.Data.Sqlite;
 using Server.Data;
 using Server.Services;
 using Server.Seeders;
-using System.Data.Common;
 using System.Text;
 using Newtonsoft.Json;
+using System.Security.Claims; 
+using System.IdentityModel.Tokens.Jwt; 
 
 var builder = WebApplication.CreateBuilder(args);
+
+// ----------------------------------------------------
+// FIX: PREVENT DEFAULT CLAIM MAPPING
+// ----------------------------------------------------
+// This ensures that the long claim name coming from your TokenService
+// isn't messed up by .NET's default behavior.
+JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 
 // ----------------------------------------------------
 // CONTROLLERS + JSON
@@ -74,7 +81,7 @@ builder.Services.AddCors(options =>
 });
 
 // ----------------------------------------------------
-// JWT
+// JWT AUTH
 // ----------------------------------------------------
 var jwtSection = builder.Configuration.GetSection("Jwt");
 var jwtKey = jwtSection.GetValue<string>("Key") ?? throw new InvalidOperationException("Jwt:Key missing");
@@ -98,7 +105,12 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = audience,
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = signingKey,
-        ValidateLifetime = true
+        ValidateLifetime = true,
+        ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+        
+        // ✅ FIX: Use ClaimTypes.Role to match your TokenService exactly
+        // This maps the "http://schemas..." string automatically.
+        RoleClaimType = ClaimTypes.Role,
     };
 });
 
@@ -109,33 +121,51 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddSingleton<PasswordService>();
 
 // ----------------------------------------------------
-// SWAGGER 
+// SWAGGER
 // ----------------------------------------------------
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo { Title = "DZH API", Version = "v1" });
 
+    // Optional: Load XML comments
     var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
     var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-    c.IncludeXmlComments(xmlPath);
+    if (File.Exists(xmlPath)) 
+    {
+        c.IncludeXmlComments(xmlPath);
+    }
     c.EnableAnnotations();
 
-    var jwtSecurityScheme = new OpenApiSecurityScheme
+    // --- Use OAuth2 Password Flow ---
+    c.AddSecurityDefinition("oauth2", new OpenApiSecurityScheme
     {
-        Scheme = "bearer",
-        BearerFormat = "JWT",
-        Name = "Authorization",
-        In = ParameterLocation.Header,
-        Type = SecuritySchemeType.Http,
-        Description = "Enter 'Bearer {token}'",
-        Reference = new OpenApiReference
+        Type = SecuritySchemeType.OAuth2,
+        Description = "Login with email & password to receive JWT",
+        Flows = new OpenApiOAuthFlows
         {
-            Id = JwtBearerDefaults.AuthenticationScheme,
-            Type = ReferenceType.SecurityScheme
+            Password = new OpenApiOAuthFlow
+            {
+                TokenUrl = new Uri("/api/Auth/SwaggerLogin", UriKind.Relative),
+                Scopes = new Dictionary<string, string>() 
+            }
         }
-    };
-    c.AddSecurityDefinition(JwtBearerDefaults.AuthenticationScheme, jwtSecurityScheme);
+    });
+
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "oauth2"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
 });
 
 var app = builder.Build();
@@ -156,7 +186,7 @@ if (runSeeder)
         var db = services.GetRequiredService<AppDbContext>();
         var passwordService = services.GetRequiredService<PasswordService>();
 
-        db.Database.Migrate(); // still allowed in seeder mode
+        db.Database.Migrate();
         DatabaseSeeder.SeedAll(db, passwordService);
 
         Console.WriteLine("Seeder complete.");
@@ -171,7 +201,7 @@ if (runSeeder)
 }
 
 // ----------------------------------------------------
-// TEST ENV SEEDING (skip migrations)
+// TEST ENV SEEDING
 // ----------------------------------------------------
 if (app.Environment.IsEnvironment("Test"))
 {
@@ -184,7 +214,7 @@ if (app.Environment.IsEnvironment("Test"))
         var db = services.GetRequiredService<AppDbContext>();
         var passwordService = services.GetRequiredService<PasswordService>();
 
-        DatabaseSeeder.SeedAll(db, passwordService); // do NOT call Migrate()
+        DatabaseSeeder.SeedAll(db, passwordService); 
         Console.WriteLine("Test DB ready.");
     }
     catch (Exception ex)
@@ -205,6 +235,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+
 app.MapControllers();
 
 // ----------------------------------------------------
@@ -217,6 +248,10 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Test"))
     {
         ui.SwaggerEndpoint("/swagger/v1/swagger.json", "DZH API v1");
         ui.DocumentTitle = "DZH API";
+
+        ui.OAuthClientId("swagger-ui"); 
+        ui.OAuthAppName("DZH API - Swagger");
+        ui.OAuthUsePkce(); 
     });
 }
 
@@ -241,7 +276,7 @@ app.Lifetime.ApplicationStopped.Register(() =>
 });
 
 // ----------------------------------------------------
-// APPLY MIGRATIONS IN DEV/PROD ONLY
+// APPLY MIGRATIONS IN DEV/PROD
 // ----------------------------------------------------
 if (!app.Environment.IsEnvironment("Test"))
 {
