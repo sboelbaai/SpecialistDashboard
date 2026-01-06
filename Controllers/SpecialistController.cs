@@ -75,6 +75,7 @@ public class SpecialistController : ControllerBase
 
     // === REPORT COMMENT START ===
     // GET: api/Specialist/appointments/{id}
+    // TEST_CASE: DZH-17-TC1 ,DZH-17-TC2, DZH-17-TC3
     // DESCRIPTION: Retrieves detailed information about a specific appointment, including patient, insurance company, specialist, referral, treatment, and health record (if accessible).
     // EXPECTED_OUTCOME: - 200 OK: Full appointment details - 404 Not Found: Appointment does not exist - 403 Forbidden: Appointment belongs to another specialist or user not linked to specialist record - 401 Unauthorized: Missing or invalid token
     // TEST_FILE: Controllers/SpecialistController.cs
