@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Server.Data;
@@ -5,6 +6,7 @@ using Server.Data;
 namespace Server.Controllers
 {
     [ApiController]
+    [Authorize]
     [Route("api/appointments")]
     public class AppointmentsController : ControllerBase
     {
@@ -16,6 +18,10 @@ namespace Server.Controllers
         }
 
         [HttpGet]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetAllAppointments()
         {
             var appointments = await _context.Appointments

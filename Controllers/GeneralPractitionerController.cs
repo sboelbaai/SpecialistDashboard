@@ -166,31 +166,45 @@ public class GeneralPractitionerController : ControllerBase
         //   - 500 Error: Unexpected server error
         // TEST_FILE: Controllers/GeneralPractitionerController.cs
         // === REPORT COMMENT END ===
-        
+
         var approvedResults = await _context.AppointmentResultPermissions
             .Where(arp => arp.PermissionGivenAt != null)
             .Include(arp => arp.Appointment)
-                .ThenInclude(a => a.Patient)
-                    .ThenInclude(p => p.User)
+            .ThenInclude(a => a.Patient)
+            .ThenInclude(p => p.User)
             .Include(arp => arp.Appointment)
-                .ThenInclude(a => a.Specialist)
-                    .ThenInclude(s => s.User)
+            .ThenInclude(a => a.Specialist)
+            .ThenInclude(s => s.User)
             .Include(arp => arp.Appointment)
-                .ThenInclude(a => a.Treatment)
-            .Select(arp => new {
+            .ThenInclude(a => a.Treatment)
+            .Select(arp => new
+            {
                 appointmentId = arp.Appointment.AppointmentId,
                 permissionGivenAt = arp.PermissionGivenAt,
-                patient = new {
-                    user = new {
-                        name = (arp.Appointment.Patient.User.FirstName + (string.IsNullOrEmpty(arp.Appointment.Patient.User.Infix) ? " " : " " + arp.Appointment.Patient.User.Infix + " ") + arp.Appointment.Patient.User.LastName).Trim()
+                patient = new
+                {
+                    user = new
+                    {
+                        name = (arp.Appointment.Patient.User.FirstName +
+                                (string.IsNullOrEmpty(arp.Appointment.Patient.User.Infix)
+                                    ? " "
+                                    : " " + arp.Appointment.Patient.User.Infix + " ") +
+                                arp.Appointment.Patient.User.LastName).Trim()
                     }
                 },
-                specialist = new {
-                    user = new {
-                        name = (arp.Appointment.Specialist.User.FirstName + (string.IsNullOrEmpty(arp.Appointment.Specialist.User.Infix) ? " " : " " + arp.Appointment.Specialist.User.Infix + " ") + arp.Appointment.Specialist.User.LastName).Trim()
+                specialist = new
+                {
+                    user = new
+                    {
+                        name = (arp.Appointment.Specialist.User.FirstName +
+                                (string.IsNullOrEmpty(arp.Appointment.Specialist.User.Infix)
+                                    ? " "
+                                    : " " + arp.Appointment.Specialist.User.Infix + " ") +
+                                arp.Appointment.Specialist.User.LastName).Trim()
                     }
                 },
-                treatment = new {
+                treatment = new
+                {
                     name = arp.Appointment.Treatment.Name
                 },
                 results = arp.Appointment.Results,
@@ -204,55 +218,7 @@ public class GeneralPractitionerController : ControllerBase
             return NoContent(); // 204 when no approved results
         }
 
-        return Ok(approvedResults); // 200 with approved results
+        return Ok(approvedResults); // 200 with approved results 
     }
-    [HttpGet("dashboard-appointments")]
-    public async Task<IActionResult> GetDashboardAppointments()
-    {
-        var appointments = await _context.Appointments
-            .Include(a => a.Patient)
-            .ThenInclude(p => p.User)
-            .Where(a => a.ScheduledAt >= DateTime.Now)
-            .OrderBy(a => a.ScheduledAt)
-            .Take(5)
-            .Select(a => new
-            {
-                appointmentId = a.AppointmentId,
-                scheduledAt = a.ScheduledAt,
-                patientName =
-                    a.Patient.User.FirstName + " " +
-                    (string.IsNullOrEmpty(a.Patient.User.Infix)
-                        ? ""
-                        : a.Patient.User.Infix + " ") +
-                    a.Patient.User.LastName
-            })
-            .ToListAsync();
-
-        if (appointments.Count == 0)
-            return NoContent();
-
-        return Ok(appointments);
-    }
-
-    [HttpGet("dashboard-notifications")]
-    public async Task<IActionResult> GetDashboardNotifications()
-    {
-        var notifications = await _context.Notifications
-            .OrderByDescending(n => n.CreatedAt)
-            .Take(5)
-            .Select(n => new
-            {
-                notificationId = n.NotificationId,
-                title = n.Title,
-                message = n.Message,
-                createdAt = n.CreatedAt
-            })
-            .ToListAsync();
-
-        if (notifications.Count == 0)
-            return NoContent();
-
-        return Ok(notifications);
-    }
-
 }
+    
