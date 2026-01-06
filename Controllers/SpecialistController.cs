@@ -23,6 +23,7 @@ public class SpecialistController : ControllerBase
 
     // === REPORT COMMENT START ===
     // GET: api/Specialist/appointments
+    // TEST_CASE: DZH-105-TC1 ,DZH-105-TC2, DZH-105-TC3 , DZH-105-TC4, DZH-105-TC5, DZH-105-TC6, DZH-105-TC7, DZH-105-TC8, DZH-105-TC9, DZH-105-TC10, DZH-105-TC11, DZH-105-TC12, DZH-105-TC13, DZH-105-TC14 , DZH-105-TC15
     // DESCRIPTION: Retrieves all appointments for the current specialist.
     // EXPECTED_OUTCOME: - 200 OK: List of appointments for this specialist - 204 No Content: No appointments found - 403 Forbidden: Authenticated user not linked to a specialist record - 401 Unauthorized: Missing or invalid token
     // TEST_FILE: Controllers/SpecialistController.cs
