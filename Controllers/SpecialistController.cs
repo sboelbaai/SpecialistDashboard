@@ -8,12 +8,12 @@ namespace Server.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class DashboardController : ControllerBase
+public class SpecialistController : ControllerBase
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<DashboardController> _logger;
+    private readonly ILogger<SpecialistController> _logger;
 
-    public DashboardController(AppDbContext context, ILogger<DashboardController> logger)
+    public SpecialistController(AppDbContext context, ILogger<SpecialistController> logger)
     {
         _context = context;
         _logger = logger;
