@@ -115,7 +115,7 @@ public class AppointmentController : Controller
             var referral = await _context.Referrals.FindAsync(appointmentRequest.ReferralId);
             if (referral == null)
             {
-                return BadRequest("Invalid TreatmentId.");
+                return BadRequest("Invalid ReferralId.");
             }
 
             // Check for overlapping appointments
