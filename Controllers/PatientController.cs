@@ -28,12 +28,14 @@ public class PatientController : Controller
     // EXPECTED_OUTCOME:
     // - 200 OK: List of appointments
     // - 204 No Content: No appointments available
+    // - 401 Unauthorized: Invalid user token
     // - 500 Internal Server Error: Unexpected server error
     // TEST_FILE: Controllers/PatientController.cs
     [HttpGet("appointments", Name = "GetAppointments")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult> GetAppointments([FromQuery] int limit = 0, [FromQuery] bool onlyUpcoming = false)
     {
@@ -121,12 +123,14 @@ public class PatientController : Controller
     // EXPECTED_OUTCOME:
     // - 200 OK: List of appointment results
     // - 204 No Content: No results available
+    // - 401 Unauthorized: Invalid user token
     // - 500 Internal Server Error: Unexpected server error
     // TEST_FILE: Controllers/PatientController.cs
     [HttpGet("appointment-results", Name = "GetAppointmentResults")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult> GetAppointmentResults([FromQuery] int limit = 0)
     {
@@ -175,12 +179,14 @@ public class PatientController : Controller
     // EXPECTED_OUTCOME:
     // - 200 OK: List of notifications
     // - 204 No Content: No notifications available
+    // - 401 Unauthorized: Invalid user token
     // - 500 Internal Server Error: Unexpected server error
     // TEST_FILE: Controllers/PatientController.cs
     [HttpGet("notifications", Name = "GetNotifications")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult> GetNotifications([FromQuery] int limit = 0)
     {        
