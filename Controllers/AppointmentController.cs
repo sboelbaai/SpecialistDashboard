@@ -120,6 +120,13 @@ public class AppointmentController : Controller
 
             // Check for overlapping appointments
             var appointmentEnd = appointmentRequest.ScheduledAt.AddMinutes(treatment.DurationInMinutes);
+            
+            if (appointmentEnd.Hour > 17 || (appointmentEnd.Hour == 17 && appointmentEnd.Minute > 0) ||
+                appointmentRequest.ScheduledAt.Hour < 9)
+            {
+                return BadRequest("Afspraak moet binnen kantooruren (09:00 - 17:00) vallen.");
+            }
+            
             var hasOverlap = await _context.Appointments.AnyAsync(a =>
                 a.SpecialistId == appointmentRequest.SpecialistId &&
                 a.Status != "Cancelled" &&
