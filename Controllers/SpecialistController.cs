@@ -26,12 +26,14 @@ public class SpecialistController : Controller
     // EXPECTED_OUTCOME:
     // - 200 OK: List of appointments
     // - 204 No Content: No appointments available
+    // - 401 Unauthorized: Authentication required
     // - 500 Internal Server Error: Unexpected server error
     // TEST_FILE: Controllers/SpecialistController.cs
     [HttpGet("appointments-in-range", Name = "GetAppointmentsForSpecialistInRange")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult> GetAppointmentsForSpecialistInRange([FromQuery] int specialistId, [FromQuery] DateTime start, [FromQuery] DateTime end)
     {

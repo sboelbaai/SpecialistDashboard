@@ -27,12 +27,14 @@ public class AppointmentController : Controller
     // EXPECTED_OUTCOME:
     // - 200 OK: List of specialists that can perform the treatment
     // - 204 No Content: No specialists available
+    // - 401 Unauthorized: Authentication required
     // - 500 Internal Server Error: Unexpected server error
     // TEST_FILE: Controllers/AppointmentController.cs
     [HttpGet("specialists-for-treatment", Name = "GetSpecialistsForTreatment")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult> GetSpecialistsForTreatment([FromQuery] int treatmentId)
     {
@@ -75,12 +77,14 @@ public class AppointmentController : Controller
     // EXPECTED_OUTCOME:
     // - 201 Created: Appointment successfully created
     // - 400 Bad Request: Invalid appointment data
+    // - 401 Unauthorized: Authentication required
     // - 500 Internal Server Error: Unexpected server error
     // TEST_FILE: Controllers/AppointmentController.cs
     [HttpPost("create", Name = "create")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult> Create([FromBody] CreateAppointmentRequest appointmentRequest)
     {
@@ -101,8 +105,8 @@ public class AppointmentController : Controller
             }
 
             // Validate TreatmentId
-            var treatmentExists = await _context.Treatments.AnyAsync(t => t.TreatmentId == appointmentRequest.TreatmentId);
-            if (!treatmentExists)
+            var treatment = await _context.Treatments.FindAsync(appointmentRequest.TreatmentId);
+            if (treatment == null)
             {
                 return BadRequest("Invalid TreatmentId.");
             }
@@ -114,6 +118,19 @@ public class AppointmentController : Controller
                 return BadRequest("Invalid TreatmentId.");
             }
 
+            // Check for overlapping appointments
+            var appointmentEnd = appointmentRequest.ScheduledAt.AddMinutes(treatment.DurationInMinutes);
+            var hasOverlap = await _context.Appointments.AnyAsync(a =>
+                a.SpecialistId == appointmentRequest.SpecialistId &&
+                a.Status != "Cancelled" &&
+                a.ScheduledAt < appointmentEnd &&
+                a.ScheduledAt.AddMinutes(a.Treatment.DurationInMinutes) > appointmentRequest.ScheduledAt);
+
+            if (hasOverlap)
+            {
+                return BadRequest("De afspraak overlapt met een andere afspraak van de specialist. Kies een andere tijd.");
+            }
+            
             // Create the appointment
             var appointment = new Appointment
             {
