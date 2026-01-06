@@ -18,10 +18,15 @@ namespace Server.Controllers
             _context = context;
         }
 
-        /// <summary>
-        /// Haalt alle notificaties op voor de ingelogde specialist.
-        /// </summary>
-        /// <returns>Lijst van notificaties of 204 als er geen zijn.</returns>
+        // === REPORT COMMENT START ===
+        // GET: api/GeneralPractitioner/treatments
+        // TEST_CASE: DZH-19-TC2
+        // DESCRIPTION: Retrieves all treatments (id + name) for selection.
+        // EXPECTED_OUTCOME:
+        //   - 200 OK: List of treatments
+        //   - 204 No Content: No treatments available
+        // TEST_FILE: Controllers/GeneralPractitionerController.cs
+        // === REPORT COMMENT END ===
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(System.Collections.Generic.List<Server.Models.Notification>))]
         [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -18,10 +18,7 @@ public class DashboardController : ControllerBase
         _context = context;
         _logger = logger;
     }
-
-    /// <summary>
-    /// Retrieves the next 5 upcoming appointments.
-    /// </summary>
+    
     [HttpGet("appointments")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
