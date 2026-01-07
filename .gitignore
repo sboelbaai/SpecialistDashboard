@@ -3,10 +3,10 @@ bin/
 obj/
 *.nuget.cache
 *.dgspec.json
-
 .hypothesis/unicode_data/
 .hypothesis/tmp/
-
 test/.hypothesis/
 test/__pycache__/
-.idea
+.vs/
+.idea/
+/Migrations/

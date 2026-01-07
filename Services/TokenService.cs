@@ -2,8 +2,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.IdentityModel.Tokens;
+using Microsoft.IdentityModel.Tokens; 
 using System.IdentityModel.Tokens.Jwt;
 using Server.Data;
 using Server.Models;
@@ -30,11 +29,16 @@ namespace Server.Services
             var expireMinutes = jwtSection.GetValue<int?>("ExpireMinutes") ?? 60;
 
             var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
-            var creds = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256Signature);
+
+            // -------------------------------------------------------------
+            // ✅ CRITICAL FIX: Use 'HmacSha256', NOT 'HmacSha256Signature'
+            // -------------------------------------------------------------
+            var creds = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
 
             var claims = new List<Claim>
             {
                 new(ClaimTypes.NameIdentifier, user.UserId.ToString()),
+                new("UserId", user.UserId.ToString()),
                 new(ClaimTypes.Email, user.Email),
                 new(ClaimTypes.Name, $"{user.FirstName} {user.LastName}"),
                 new(ClaimTypes.Role, user.Role)
@@ -77,7 +81,7 @@ namespace Server.Services
         public async Task<RefreshToken?> GetRefreshTokenAsync(string token)
         {
             return await _db.RefreshTokens.Include(r => r.User)
-                                          .FirstOrDefaultAsync(r => r.Token == token);
+                                            .FirstOrDefaultAsync(r => r.Token == token);
         }
 
         public async Task RevokeRefreshTokenAsync(RefreshToken token)

@@ -13,6 +13,10 @@ namespace Server.Seeders
             SpecialistSeeder.Seed(db);
             TreatmentSeeder.Seed(db);
             PatientSeeder.Seed(db);
+            HealthRecordSeeder.Seed(db);
+            CompletedResearchSeeder.Seed(db);
+            ApprovedResearchSeeder.Seed(db);
+            NotificationSeeder.Seed(db);
         }
     }
 }

@@ -155,6 +155,9 @@ namespace Server.Data
                     .WithMany(t => t.Referrals)
                     .HasForeignKey(r => r.TreatmentId)
                     .OnDelete(DeleteBehavior.Restrict);
+                
+                entity.Property(r => r.CreatedAt).HasColumnType("datetime2").IsRequired();
+                entity.Property(r => r.UsedDate).HasColumnType("datetime2");
             });
 
             modelBuilder.Entity<Appointment>(entity =>
@@ -204,11 +207,6 @@ namespace Server.Data
                 entity.HasOne(p => p.Appointment)
                     .WithMany(a => a.ResultPermissions)
                     .HasForeignKey(p => p.AppointmentId)
-                    .OnDelete(DeleteBehavior.Restrict);
-
-                entity.HasOne(p => p.Sender)
-                    .WithMany()
-                    .HasForeignKey(p => p.SenderId)
                     .OnDelete(DeleteBehavior.Restrict);
 
                 entity.HasOne(p => p.Receiver)
