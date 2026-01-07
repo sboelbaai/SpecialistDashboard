@@ -41,7 +41,7 @@ namespace Server.Seeders
 
                 // Create up to 8 appointments spread across GPs
                 int patientsToUse = Math.Min(8 - appointmentCount, patients.Count);
-                
+
                 for (int i = 0; i < patientsToUse && appointmentCount < 8; i++)
                 {
                     var patient = patients[i];
@@ -59,11 +59,30 @@ namespace Server.Seeders
                         InsuranceCompanyId = patient.InsuranceCompanyId,
                         ReferralId = null
                     });
-                    
+
                     appointmentCount++;
                 }
 
                 if (appointmentCount >= 8) break;
+            }
+
+            // ADDed: also create some upcoming Scheduled appointments for the dashboard
+            // Create 6 future appointments at 10:00 on the next days
+            var upcomingPatients = db.Patients.Take(6).ToList();
+            for (int i = 0; i < upcomingPatients.Count; i++)
+            {
+                var patient = upcomingPatients[i];
+                db.Appointments.Add(new Appointment
+                {
+                    Status = "Scheduled",
+                    Results = null,
+                    ScheduledAt = now.Date.AddDays(i + 1).AddHours(10), 
+                    TreatmentId = treatment.TreatmentId,
+                    SpecialistId = specialist.SpecialistId,
+                    PatientId = patient.PatientId,
+                    InsuranceCompanyId = patient.InsuranceCompanyId,
+                    ReferralId = null
+                });
             }
 
             db.SaveChanges();

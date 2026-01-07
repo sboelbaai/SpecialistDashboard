@@ -16,6 +16,7 @@ namespace Server.Seeders
             HealthRecordSeeder.Seed(db);
             CompletedResearchSeeder.Seed(db);
             ApprovedResearchSeeder.Seed(db);
+            NotificationSeeder.Seed(db);
         }
     }
 }
